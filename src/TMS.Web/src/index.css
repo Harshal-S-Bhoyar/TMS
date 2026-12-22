@@ -1,0 +1,167 @@
+@import "tailwindcss";
+
+:root {
+  --md-sys-color-primary: #5044DF;
+  --md-sys-color-on-primary: #FFFFFF;
+  --md-sys-color-primary-container: #E3DFFF;
+  --md-sys-color-on-primary-container: #110068;
+  --md-sys-color-secondary: #5E5C74;
+  --md-sys-color-on-secondary: #FFFFFF;
+  --md-sys-color-secondary-container: #E3DFFD;
+  --md-sys-color-on-secondary-container: #1A192E;
+  --md-sys-color-tertiary: #00696F;
+  --md-sys-color-on-tertiary: #FFFFFF;
+  --md-sys-color-tertiary-container: #90F2FB;
+  --md-sys-color-on-tertiary-container: #002022;
+  --md-sys-color-error: #BA1A1A;
+  --md-sys-color-on-error: #FFFFFF;
+  --md-sys-color-error-container: #FFDAD6;
+  --md-sys-color-on-error-container: #410002;
+  --md-sys-color-surface: #FAF9FC;
+  --md-sys-color-on-surface: #1A1C1E;
+  --md-sys-color-surface-variant: #DEE3EB;
+  --md-sys-color-on-surface-variant: #42474E;
+  --md-sys-color-surface-container-lowest: #FFFFFF;
+  --md-sys-color-surface-container-low: #F4F3F6;
+  --md-sys-color-surface-container: #EEEDF0;
+  --md-sys-color-surface-container-high: #E8E8EB;
+  --md-sys-color-surface-container-highest: #E3E2E5;
+  --md-sys-color-surface-dim: #DADADC;
+  --md-sys-color-surface-bright: #FAF9FC;
+  --md-sys-color-inverse-primary: #C4C0FF;
+  --md-sys-color-outline: #72777F;
+  --md-sys-color-outline-variant: #C2C7CF;
+  --md-sys-color-inverse-surface: #2F3033;
+  --md-sys-color-inverse-on-surface: #F1F0F3;
+
+  /* Locked TMS task status tokens (ToDo, InProgress, Done only) */
+  --status-todo-container: #DEE3EB;
+  --status-on-todo: #42474E;
+  --status-todo-dot: #72777F;
+  --status-inprogress-container: #FFDEA3;
+  --status-on-inprogress: #402D00;
+  --status-inprogress-dot: #BA8800;
+  --status-done-container: #ADF3AC;
+  --status-on-done: #00390F;
+  --status-done-dot: #448549;
+
+  /* Locked TMS task priority tokens (Low, Medium, High) */
+  --priority-low-container: transparent;
+  --priority-on-low: #42474E;
+  --priority-low-border: #C2C7CF;
+  --priority-medium-container: transparent;
+  --priority-on-medium: #00696F;
+  --priority-medium-border: #00696F;
+  --priority-high-container: #FFDAD6;
+  --priority-on-high: #93000A;
+  --priority-high-border: #FFDAD6;
+}
+
+:root[data-theme="dark"] {
+  --md-sys-color-primary: #C4C0FF;
+  --md-sys-color-on-primary: #2100A4;
+  --md-sys-color-primary-container: #3724C8;
+  --md-sys-color-on-primary-container: #E3DFFF;
+  --md-sys-color-secondary: #C7C3E0;
+  --md-sys-color-on-secondary: #2F2E44;
+  --md-sys-color-secondary-container: #46445C;
+  --md-sys-color-on-secondary-container: #E3DFFD;
+  --md-sys-color-tertiary: #73D5DE;
+  --md-sys-color-on-tertiary: #00363A;
+  --md-sys-color-tertiary-container: #004F54;
+  --md-sys-color-on-tertiary-container: #90F2FB;
+  --md-sys-color-error: #FFB4AB;
+  --md-sys-color-on-error: #690005;
+  --md-sys-color-error-container: #93000A;
+  --md-sys-color-on-error-container: #FFDAD6;
+  --md-sys-color-surface: #121316;
+  --md-sys-color-on-surface: #E3E2E5;
+  --md-sys-color-surface-variant: #42474E;
+  --md-sys-color-on-surface-variant: #C2C7CF;
+  --md-sys-color-surface-container-lowest: #0D0E10;
+  --md-sys-color-surface-container-low: #1A1C1E;
+  --md-sys-color-surface-container: #1E2022;
+  --md-sys-color-surface-container-high: #292A2C;
+  --md-sys-color-surface-container-highest: #333537;
+  --md-sys-color-surface-dim: #121316;
+  --md-sys-color-surface-bright: #38393C;
+  --md-sys-color-inverse-primary: #5044DF;
+  --md-sys-color-outline: #8C9199;
+  --md-sys-color-outline-variant: #42474E;
+  --md-sys-color-inverse-surface: #E3E2E5;
+  --md-sys-color-inverse-on-surface: #2F3033;
+
+  --status-todo-container: #42474E;
+  --status-on-todo: #DEE3EB;
+  --status-todo-dot: #A7ABB3;
+  --status-inprogress-container: #5C4200;
+  --status-on-inprogress: #FFDEA3;
+  --status-inprogress-dot: #F6BE41;
+  --status-done-container: #0C521D;
+  --status-on-done: #ADF3AC;
+  --status-done-dot: #78BB79;
+
+  --priority-low-container: transparent;
+  --priority-on-low: #C2C7CF;
+  --priority-low-border: #42474E;
+  --priority-medium-container: transparent;
+  --priority-on-medium: #73D5DE;
+  --priority-medium-border: #73D5DE;
+  --priority-high-container: #93000A;
+  --priority-on-high: #FFDAD6;
+  --priority-high-border: #93000A;
+}
+
+@theme inline {
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-sans: "Inter", Roboto, system-ui, sans-serif;
+  --color-primary: var(--md-sys-color-primary);
+  --color-on-primary: var(--md-sys-color-on-primary);
+  --color-primary-container: var(--md-sys-color-primary-container);
+  --color-on-primary-container: var(--md-sys-color-on-primary-container);
+  --color-secondary: var(--md-sys-color-secondary);
+  --color-on-secondary: var(--md-sys-color-on-secondary);
+  --color-secondary-container: var(--md-sys-color-secondary-container);
+  --color-on-secondary-container: var(--md-sys-color-on-secondary-container);
+  --color-tertiary: var(--md-sys-color-tertiary);
+  --color-on-tertiary: var(--md-sys-color-on-tertiary);
+  --color-tertiary-container: var(--md-sys-color-tertiary-container);
+  --color-on-tertiary-container: var(--md-sys-color-on-tertiary-container);
+  --color-surface: var(--md-sys-color-surface);
+  --color-on-surface: var(--md-sys-color-on-surface);
+  --color-surface-variant: var(--md-sys-color-surface-variant);
+  --color-on-surface-variant: var(--md-sys-color-on-surface-variant);
+  --color-surface-container-lowest: var(--md-sys-color-surface-container-lowest);
+  --color-surface-container-low: var(--md-sys-color-surface-container-low);
+  --color-surface-container: var(--md-sys-color-surface-container);
+  --color-surface-container-high: var(--md-sys-color-surface-container-high);
+  --color-surface-container-highest: var(--md-sys-color-surface-container-highest);
+  --color-outline: var(--md-sys-color-outline);
+  --color-outline-variant: var(--md-sys-color-outline-variant);
+  --color-error: var(--md-sys-color-error);
+  --color-on-error: var(--md-sys-color-on-error);
+  --color-error-container: var(--md-sys-color-error-container);
+  --color-on-error-container: var(--md-sys-color-on-error-container);
+}
+
+body {
+  margin: 0;
+  background-color: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font-family: "Inter", Roboto, system-ui, sans-serif;
+}
+
+h1, h2, h3 {
+  font-family: "Space Grotesk", system-ui, sans-serif;
+}
+
+.material-symbols-rounded {
+  font-family: "Material Symbols Rounded";
+  font-weight: 400;
+  font-style: normal;
+  font-size: 20px;
+  line-height: 1;
+  display: inline-block;
+  white-space: nowrap;
+  font-feature-settings: "liga";
+}
