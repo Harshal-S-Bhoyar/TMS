@@ -67,10 +67,17 @@ public sealed class LoginHandler
         _stampValidator.Evict(user.Id);
         _logger.LogInformation("User {UserId} signed in", user.Id);
 
+        bool isTeamLead = await UserRouteHelper.IsTeamLeadAsync(_db, user.Id, user.Role, ct);
+        string defaultRoute = UserRouteHelper.ResolveDefaultRoute(user.Role, isTeamLead);
+
         var session = new AuthSessionResult
         {
-            User = MapToUserDto(user),
-            SecurityStamp = user.SecurityStamp
+            Id = user.Id,
+            Email = user.Email,
+            Role = user.Role,
+            AdminId = user.AdminId,
+            SecurityStamp = user.SecurityStamp,
+            User = MapToUserDto(user, isTeamLead, defaultRoute)
         };
         return Result<AuthSessionResult>.Ok(session);
     }
@@ -94,13 +101,13 @@ public sealed class LoginHandler
         catch (Exception ex)
         {
             _logger.LogWarning(
-                "Skipped password rehash for user {UserId} ({ExceptionType})",
-                user.Id,
-                ex.GetType().Name);
+                ex,
+                "Skipped password rehash for user {UserId}",
+                user.Id);
         }
     }
 
-    private static UserDto MapToUserDto(User user)
+    private static UserDto MapToUserDto(User user, bool isTeamLead, string defaultRoute)
     {
         return new UserDto
         {
@@ -108,7 +115,9 @@ public sealed class LoginHandler
             Email = user.Email,
             Role = user.Role,
             AdminId = user.AdminId,
-            MustChangePassword = user.MustChangePassword
+            MustChangePassword = user.MustChangePassword,
+            IsTeamLead = isTeamLead,
+            DefaultRoute = defaultRoute
         };
     }
 }

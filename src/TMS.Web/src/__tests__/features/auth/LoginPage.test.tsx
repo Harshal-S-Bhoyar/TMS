@@ -27,6 +27,7 @@ function renderLogin(state?: { resetSuccess?: boolean }) {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/forgot-password" element={<div>FORGOT_PAGE</div>} />
           <Route path="/change-password" element={<div>CHANGE_PAGE</div>} />
+          <Route path="/super-admin" element={<div>SUPER_ADMIN_PAGE</div>} />
           <Route path="/" element={<div>HOME_PAGE</div>} />
         </Routes>
       </MemoryRouter>
@@ -76,7 +77,9 @@ describe("LoginPage", () => {
           email: "u@example.com",
           role: "SuperAdmin",
           adminId: null,
-          mustChangePassword: true
+          mustChangePassword: true,
+          isTeamLead: false,
+          defaultRoute: "/super-admin"
         })
       )
     );

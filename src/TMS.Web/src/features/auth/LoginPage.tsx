@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
 import { apiRequest, clearCsrfTokenCache, refreshCsrfToken, type ApiError } from "../../lib/apiClient";
 import type { LoginRequest, UserDto } from "../../types/api";
+import { safeDefaultRoute } from "./AuthGuard";
 import { CURRENT_USER_QUERY_KEY } from "./useCurrentUser";
 
 interface LoginLocationState {
@@ -42,8 +45,7 @@ export function LoginPage() {
 
       try {
         await refreshCsrfToken();
-      } catch (csrfError) {
-        console.error("Failed to refresh CSRF token after login", csrfError);
+      } catch {
         clearCsrfTokenCache();
       }
       queryClient.setQueryData(CURRENT_USER_QUERY_KEY, user);
@@ -51,7 +53,7 @@ export function LoginPage() {
       if (user.mustChangePassword) {
         navigate("/change-password", { replace: true });
       } else {
-        navigate("/", { replace: true });
+        navigate(safeDefaultRoute(user), { replace: true });
       }
     } catch (error) {
       const apiError = error as ApiError;
@@ -93,37 +95,31 @@ export function LoginPage() {
         <form onSubmit={(event) => void handleSubmit(event)} className="flex flex-col gap-4">
           <label className="flex flex-col gap-1 text-sm font-medium text-[var(--md-sys-color-on-surface)]">
             Email
-            <input
+            <Input
               type="email"
               name="email"
               autoComplete="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               disabled={isSubmitting}
-              className="rounded-lg border border-[var(--md-sys-color-outline)] bg-[var(--md-sys-color-surface-container-lowest)] px-3 py-2 text-sm text-[var(--md-sys-color-on-surface)] focus:border-[var(--md-sys-color-primary)] focus:outline-none"
             />
           </label>
 
           <label className="flex flex-col gap-1 text-sm font-medium text-[var(--md-sys-color-on-surface)]">
             Password
-            <input
+            <Input
               type="password"
               name="password"
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               disabled={isSubmitting}
-              className="rounded-lg border border-[var(--md-sys-color-outline)] bg-[var(--md-sys-color-surface-container-lowest)] px-3 py-2 text-sm text-[var(--md-sys-color-on-surface)] focus:border-[var(--md-sys-color-primary)] focus:outline-none"
             />
           </label>
 
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="mt-2 rounded-full bg-[var(--md-sys-color-primary)] px-5 py-2.5 text-sm font-medium text-[var(--md-sys-color-on-primary)] disabled:opacity-60"
-          >
+          <Button type="submit" disabled={isSubmitting} className="mt-2 py-2.5">
             {isSubmitting ? "Signing in..." : "Sign in"}
-          </button>
+          </Button>
         </form>
 
         <div className="mt-5 text-center">

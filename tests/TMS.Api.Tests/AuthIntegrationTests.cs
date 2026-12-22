@@ -35,7 +35,7 @@ using SecurityStampValidator = TMS.Api.Common.Auth.SecurityStampValidator;
 namespace TMS.Api.Tests;
 
 [ApiController]
-[Route("api/teams")]
+[Route("api/probe/teams")]
 [Authorize]
 public sealed class TeamsProbeController : ControllerBase
 {
@@ -490,10 +490,10 @@ public sealed class AuthIntegrationTests : IAsyncLifetime
         string csrf = await LoginAsync(client, user.Email, "ValidPass1!");
 
         // Missing CSRF must return 400 (Order=1000) before MustChangePasswordFilter (Order=2000)
-        using HttpResponseMessage noCsrfProbe = await client.PostAsJsonAsync("/api/teams", new { });
+        using HttpResponseMessage noCsrfProbe = await client.PostAsJsonAsync("/api/probe/teams", new { });
         Assert.Equal(HttpStatusCode.BadRequest, noCsrfProbe.StatusCode);
 
-        using HttpResponseMessage blocked = await client.GetAsync("/api/teams");
+        using HttpResponseMessage blocked = await client.GetAsync("/api/probe/teams");
         Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
         Assert.Equal("application/problem+json", blocked.Content.Headers.ContentType?.MediaType);
         string blockedBody = await blocked.Content.ReadAsStringAsync();
@@ -566,10 +566,114 @@ public sealed class AuthIntegrationTests : IAsyncLifetime
         oldMeReq.Headers.Add("Cookie", oldAuthCookie);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(oldMeReq)).StatusCode);
 
-        // New cookie passes /api/teams probe -> 200
-        using var teamsReq = new HttpRequestMessage(HttpMethod.Get, "/api/teams");
+        // New cookie passes /api/probe/teams -> 200
+        using var teamsReq = new HttpRequestMessage(HttpMethod.Get, "/api/probe/teams");
         teamsReq.Headers.Add("Cookie", newAuthCookie);
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(teamsReq)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ChangePasswordHandler_ConcurrentStampChange_RollsBackOtpEvictsAndReturns401()
+    {
+        User user = await SeedUserAsync("OldPass1!", mustChangePassword: true);
+        Guid otpId = Guid.CreateVersion7();
+        Guid originalStamp = user.SecurityStamp;
+
+        using (IServiceScope seedScope = _factory.Services.CreateScope())
+        {
+            AppDbContext seedDb = seedScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            seedDb.PasswordResetOtps.Add(new PasswordResetOtp
+            {
+                Id = otpId,
+                UserId = user.Id,
+                OtpHash = "test-otp-hash",
+                ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10),
+                CreatedAt = DateTimeOffset.UtcNow
+            });
+            await seedDb.SaveChangesAsync();
+        }
+
+        Guid rotatedStamp = Guid.NewGuid();
+        var interceptor = new RotateStampBeforeUserUpdateInterceptor(TestConnectionString, user.Id, rotatedStamp);
+        DbContextOptions<AppDbContext> dbOptions = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlServer(TestConnectionString)
+            .AddInterceptors(interceptor)
+            .Options;
+
+        await using var testDb = new AppDbContext(dbOptions, new FakeCurrentUser());
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        string cacheKey = $"auth-state:{user.Id:D}";
+        cache.Set(cacheKey, new UserAuthState(originalStamp, true, true));
+        var stampValidator = new SecurityStampValidator(cache, NullLogger<SecurityStampValidator>.Instance);
+        var hasher = new PasswordHasher<User>();
+        var handler = new ChangePasswordHandler(
+            testDb,
+            hasher,
+            stampValidator,
+            NullLogger<ChangePasswordHandler>.Instance);
+
+        TMS.Api.Common.Errors.Result<AuthSessionResult> result = await handler.HandleAsync(
+            user.Id,
+            new ChangePasswordRequest
+            {
+                CurrentPassword = "OldPass1!",
+                NewPassword = "NewPass1!"
+            },
+            CancellationToken.None);
+
+        Assert.True(interceptor.Rotated);
+        Assert.False(result.IsSuccess);
+        Assert.Equal(StatusCodes.Status401Unauthorized, result.StatusCode);
+        Assert.False(cache.TryGetValue(cacheKey, out _));
+
+        using (IServiceScope verifyScope = _factory.Services.CreateScope())
+        {
+            AppDbContext verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            PasswordResetOtp dbOtp = await verifyDb.PasswordResetOtps.AsNoTracking().FirstAsync(x => x.Id == otpId);
+            User dbUser = await verifyDb.Users.AsNoTracking().FirstAsync(u => u.Id == user.Id);
+            Assert.Null(dbOtp.UsedAt);
+            Assert.Equal(rotatedStamp, dbUser.SecurityStamp);
+            Assert.NotEqual(originalStamp, dbUser.SecurityStamp);
+        }
+    }
+
+    private sealed class RotateStampBeforeUserUpdateInterceptor : DbCommandInterceptor
+    {
+        private readonly string _connectionString;
+        private readonly Guid _userId;
+        private readonly Guid _rotatedStamp;
+        public bool Rotated { get; private set; }
+
+        public RotateStampBeforeUserUpdateInterceptor(string connectionString, Guid userId, Guid rotatedStamp)
+        {
+            _connectionString = connectionString;
+            _userId = userId;
+            _rotatedStamp = rotatedStamp;
+        }
+
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (!Rotated && command.CommandText.Contains("UPDATE", StringComparison.OrdinalIgnoreCase) &&
+                command.CommandText.Contains("[Users]", StringComparison.OrdinalIgnoreCase))
+            {
+                Rotated = true;
+                DbContextOptions<AppDbContext> otherOptions = new DbContextOptionsBuilder<AppDbContext>()
+                    .UseSqlServer(_connectionString)
+                    .Options;
+                await using var otherDb = new AppDbContext(otherOptions, new FakeCurrentUser());
+                await otherDb.Users
+                    .Where(u => u.Id == _userId)
+                    .ExecuteUpdateAsync(
+                        setters => setters.SetProperty(u => u.SecurityStamp, _rotatedStamp),
+                        cancellationToken);
+            }
+
+            return result;
+        }
     }
 
     [Fact]
@@ -584,24 +688,20 @@ public sealed class AuthIntegrationTests : IAsyncLifetime
     public void AuthClaims_StandardIncludesAdminId_AdminAndSuperAdminOmitAdminId()
     {
         Guid adminId = Guid.CreateVersion7();
-        ClaimsPrincipal std = AuthClaims.CreatePrincipal(new UserDto
-        {
-            Id = Guid.CreateVersion7(),
-            Email = "std@example.com",
-            Role = SystemRole.Standard,
-            AdminId = adminId,
-            MustChangePassword = false
-        }, Guid.NewGuid());
+        ClaimsPrincipal std = AuthClaims.CreatePrincipal(
+            Guid.CreateVersion7(),
+            "std@example.com",
+            SystemRole.Standard,
+            adminId,
+            Guid.NewGuid());
         Assert.Equal(adminId.ToString("D"), std.FindFirstValue(AuthClaims.AdminIdClaim));
 
-        ClaimsPrincipal admin = AuthClaims.CreatePrincipal(new UserDto
-        {
-            Id = Guid.CreateVersion7(),
-            Email = "adm@example.com",
-            Role = SystemRole.Admin,
-            AdminId = null,
-            MustChangePassword = false
-        }, Guid.NewGuid());
+        ClaimsPrincipal admin = AuthClaims.CreatePrincipal(
+            Guid.CreateVersion7(),
+            "adm@example.com",
+            SystemRole.Admin,
+            null,
+            Guid.NewGuid());
         Assert.Null(admin.FindFirstValue(AuthClaims.AdminIdClaim));
     }
 
@@ -1137,7 +1237,7 @@ public sealed class AuthIntegrationTests : IAsyncLifetime
         using HttpClient client = CreateClient();
         await LoginAsync(client, user.Email, "ValidPass1!");
 
-        using HttpResponseMessage resp = await client.GetAsync("/api/teams/admin-only");
+        using HttpResponseMessage resp = await client.GetAsync("/api/probe/teams/admin-only");
         Assert.Equal(HttpStatusCode.Forbidden, resp.StatusCode);
         Assert.Equal("application/problem+json", resp.Content.Headers.ContentType?.MediaType);
         Assert.Equal("Access denied.", await ReadTitleAsync(resp));

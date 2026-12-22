@@ -70,8 +70,13 @@ public sealed class ChangePasswordHandler
         string newHash = _passwordHasher.HashPassword(user, request.NewPassword);
         Guid newStamp = Guid.NewGuid();
 
-        // Conditional update prevents overwriting a concurrent deactivation or password reset
+        // Lock order: PasswordResetOtps -> Users (matches ResetPasswordHandler and AdminResetPasswordHandler)
         await using IDbContextTransaction transaction = await _db.Database.BeginTransactionAsync(ct);
+
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        await _db.PasswordResetOtps
+            .Where(x => x.UserId == userId && x.UsedAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.UsedAt, now), ct);
 
         int updated = await _db.Users
             .Where(u => u.Id == userId &&
@@ -92,12 +97,6 @@ public sealed class ChangePasswordHandler
             return Result<AuthSessionResult>.Fail(StatusCodes.Status401Unauthorized, "Authentication required.");
         }
 
-        // Invalidate pending OTPs / reset tokens so they cannot overwrite the newly set password
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-        await _db.PasswordResetOtps
-            .Where(x => x.UserId == userId && x.UsedAt == null)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.UsedAt, now), ct);
-
         await transaction.CommitAsync(ct);
 
         _stampValidator.Evict(user.Id);
@@ -105,14 +104,10 @@ public sealed class ChangePasswordHandler
 
         var session = new AuthSessionResult
         {
-            User = new UserDto
-            {
-                Id = user.Id,
-                Email = user.Email,
-                Role = user.Role,
-                AdminId = user.AdminId,
-                MustChangePassword = false
-            },
+            Id = user.Id,
+            Email = user.Email,
+            Role = user.Role,
+            AdminId = user.AdminId,
             SecurityStamp = newStamp
         };
         return Result<AuthSessionResult>.Ok(session);

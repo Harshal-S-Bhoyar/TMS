@@ -9,4 +9,6 @@ public sealed class UserDto
     public required SystemRole Role { get; init; }
     public Guid? AdminId { get; init; }
     public required bool MustChangePassword { get; init; }
+    public required bool IsTeamLead { get; init; }
+    public required string DefaultRoute { get; init; }
 }

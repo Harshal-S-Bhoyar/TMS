@@ -18,7 +18,7 @@ Keep the monorepo structure strict. Do not invent new top-level folders or move 
 │   ├── TMS.Api/                   # ASP.NET Core (.NET 10 LTS) REST API
 │   │   ├── Program.cs
 │   │   ├── Common/
-│   │   │   ├── Auth/              # ICurrentUser.cs, CurrentUser.cs, AuthClaims.cs, SecurityStampValidator.cs, Policies.cs, ValidAssigneePool.cs, AllowDuringPasswordChangeAttribute.cs, MustChangePasswordFilter.cs, PasswordRules.cs
+│   │   │   ├── Auth/              # ICurrentUser.cs, CurrentUser.cs, AuthClaims.cs, UserRouteHelper.cs, SecurityStampValidator.cs, Policies.cs, ValidAssigneePool.cs, AllowDuringPasswordChangeAttribute.cs, MustChangePasswordFilter.cs, PasswordRules.cs
 │   │   │   ├── Data/
 │   │   │   │   ├── AppDbContext.cs
 │   │   │   │   ├── DesignTimeDbContextFactory.cs
@@ -34,7 +34,7 @@ Keep the monorepo structure strict. Do not invent new top-level folders or move 
 │   │   │   ├── Users/
 │   │   │   ├── Teams/
 │   │   │   └── Tasks/
-│   │   └── Features/              # Thin [ApiController] + VSA *Handler.cs files
+│   │   └── Features/              # Thin [ApiController] + VSA *Handler.cs files (incl. Users/AdminResetPasswordHandler.cs, Teams/GetTeamMembersHandler.cs)
 │   │       ├── Auth/
 │   │       ├── SuperAdmin/
 │   │       ├── Users/
@@ -44,8 +44,9 @@ Keep the monorepo structure strict. Do not invent new top-level folders or move 
 │       └── src/
 │           ├── main.tsx, App.tsx
 │           ├── types/api.ts       # Plain TypeScript interfaces mirroring backend DTOs
-│           ├── lib/               # apiClient.ts, signalr.ts
-│           ├── components/ui/     # Plain shadcn/ui primitives
+│           ├── lib/               # apiClient.ts, generatePassword.ts, signalr.ts
+│           ├── components/        # DashboardLayout.tsx, CredentialsCard.tsx, TempPasswordField.tsx, ResetPasswordModal.tsx
+│           ├── components/ui/     # Plain shadcn/ui primitives (button, badge, dialog, input, select, table)
 │           ├── features/          # auth/, super-admin/, teams/, tasks/
 │           └── __tests__/         # Mirrored test tree (Vitest + RTL + MSW)
 └── tests/
@@ -130,7 +131,7 @@ Never break these rules. Every backend handler, query, and frontend screen must 
 ### 3.4 Error Handling & Validation
 * **Expected Business Errors (`Result<T>`):** Handlers return `Result<T>` (in `Common/Errors/Result.cs`) for all expected outcomes (`400`, `404`, `409`, `422`).
   * **DO NOT** throw exceptions for normal business rule failures.
-* **Unexpected Failures (`GlobalExceptionHandler`):** Reserve `GlobalExceptionHandler` strictly for unhandled `500` errors, `DbUpdateConcurrencyException` (mapped to `409 Conflict` `ProblemDetails`), and unique-index `DbUpdateException` (SQL Server `2601`/`2627`, mapped to `409 Conflict` `ProblemDetails` to prevent `500` on `OneLeadPerTeam`/email race conditions).
+* **Unexpected Failures (`GlobalExceptionHandler`):** Reserve `GlobalExceptionHandler` strictly for unhandled `500` errors, `DbUpdateConcurrencyException` (mapped to `409 Conflict` `ProblemDetails`), direct `SqlException` and unique-index `DbUpdateException` (SQL Server `2601`/`2627` mapped to `409 Conflict`), and SQL Server `1205` deadlocks (mapped to `409 Conflict`).
 * **Input Validation (No FluentValidation):**
   * Put basic shape rules (`[Required]`, `[MaxLength]`, `[EmailAddress]`) on Request DTOs in `DTOs/` so `[ApiController]` automatically returns `400 ProblemDetails`.
   * Write explicit, readable `if` checks inside Handlers returning `Result.Fail(422, ...)` or `Result.Fail(409, ...)` for domain and database rules.
@@ -150,6 +151,7 @@ Never break these rules. Every backend handler, query, and frontend screen must 
 * **Named Function Components Only:** Always declare components as `export function TaskTablePage(...)`.
   * **DO NOT** use `React.FC` or `const MyComponent = () => ...` for components.
   * **DO NOT** use default exports (except `App.tsx` if required by Vite entry).
+* **Reusable Components:** Build role routes over shared reusable components (`DashboardLayout`, `TeamManagementPage`, `StandardWorkspace`, `ResetPasswordModal`). Do not recreate a dashboard per role.
 * **Plain TypeScript Interfaces:** Define all props and API payloads in `src/types/api.ts` (or top of the component file for local props) using plain `interface`.
   * **DO NOT** use `any`.
   * **DO NOT** use complex nested utility generics (e.g., `Omit<Pick<Record<...>, ...>>`). Write clear, explicit interfaces instead.

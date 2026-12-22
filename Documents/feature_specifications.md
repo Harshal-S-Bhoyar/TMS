@@ -10,8 +10,8 @@ This document defines every locked feature of the **Multi-Team Task Management S
   2. User submits `email` and `password` to `POST /api/auth/login`.
   3. Backend queries `Users` directly (no `.IgnoreQueryFilters()` needed — `User` has no Named Query Filter) by normalized email and verifies password via `PasswordHasher<User>`.
   4. Backend issues an `HttpOnly`, `Secure`, `SameSite=Lax` auth cookie containing `ClaimTypes.NameIdentifier` (`sub`), `ClaimTypes.Email`, `ClaimTypes.Role`, `"admin_id"`, and `"security_stamp"`.
-  5. Response returns `200 OK` with `{ id, email, role, adminId, mustChangePassword }`. Frontend **clears the cached CSRF token and calls `refreshCsrfToken()`** (ASP.NET Core binds CSRF tokens to user identity; a pre-login token fails `400` post-login).
-  6. If `mustChangePassword == true`, frontend redirects to **Change Password**; otherwise, redirects to **Main Dashboard** and opens SignalR `/hubs/tasks`.
+  5. Response returns `200 OK` with `{ id, email, role, adminId, mustChangePassword, isTeamLead, defaultRoute }`. Frontend **clears the cached CSRF token and calls `refreshCsrfToken()`** (ASP.NET Core binds CSRF tokens to user identity; a pre-login token fails `400` post-login).
+  6. If `mustChangePassword == true`, frontend redirects to **Change Password**; otherwise, redirects to the user's `defaultRoute` (`/super-admin`, `/admin`, `/team-lead`, or `/member`) and opens SignalR `/hubs/tasks`.
 * **Business rules:**
   * `Users.IsActive` must be `true`.
   * Every subsequent HTTP request validates `security_stamp` in `OnValidatePrincipal` against `IMemoryCache` (fallback to SQL Server).
@@ -67,7 +67,7 @@ This document defines every locked feature of the **Multi-Team Task Management S
 
 * **Purpose:** Provide a single real-time task workspace with role-adaptive navigation, status counters, filtering, and live sync (`All active roles: Super Admin, Admin, Team Lead, Member`).
 * **Happy path:**
-  1. Authenticated user lands on `/` and fetches `GET /api/teams` + `GET /api/teams/{teamId}/tasks`.
+  1. Authenticated user lands on their `defaultRoute` (`/super-admin`, `/admin`, `/team-lead`, or `/member`; `/teams` is shared by `Admin` and `SuperAdmin`) rendered inside one shared `DashboardLayout` and fetches `GET /api/teams` + `GET /api/teams/{teamId}/tasks`.
   2. UI renders top status summary counters (`ToDo`, `InProgress`, `Done`), filter bar (`Search`, `Status`, `Priority`, `Assignee`, `"My Tasks"` toggle), and TanStack Table v9.
   3. Role-based sidebar displays:
      * **Member / Team Lead:** Joined **Teams** + `"My Tasks"` toggle.
@@ -85,7 +85,7 @@ This document defines every locked feature of the **Multi-Team Task Management S
   * Filter returns 0 rows → empty table state with *"Clear filters"* button.
   * SignalR disconnects → top bar shows `○ Reconnecting` badge and refetches active query on reconnect.
 * **Must NOT do:**
-  * Must NOT build separate landing dashboards per role.
+  * Must compose role routes from shared reusable components (`DashboardLayout`, `TeamManagementPage`, `StandardWorkspace`, `ResetPasswordModal`) rather than duplicating dashboards per role.
   * Must NOT trigger full-page spinners or full table refetches on every SignalR event.
   * Must NOT build a drag-and-drop Kanban board.
 * **Acceptance criteria:**
@@ -143,7 +143,7 @@ This document defines every locked feature of the **Multi-Team Task Management S
 * **Purpose:** Create **Teams** under an **Admin** and manage per-team **Member** and **Team Lead** (`0..1`) memberships (`Admin` for own scope; `Super Admin` for any Admin).
 * **Happy path:**
   1. **Create Team:** Caller sends `POST /api/teams` with `{ name }` (**Admin**) or `{ name, adminId }` (**Super Admin**). Backend creates `Team` with generated `Guid.CreateVersion7()` and returns `201 Created`.
-  2. **Assign Member / Team Lead:** Caller sends `PUT /api/teams/{teamId}/members/{userId}` with `{ role: "Member" | "TeamLead" }`.
+  2. **Assign Member / Team Lead:** Caller sends `PUT /api/teams/{teamId}/members/{userId}` with `{ role: "Member" | "TeamLead" }`. Roster is loaded via `GET /api/teams/{teamId}/members` (`AdminOrSuperAdmin`, ordered `TeamLead` first then `Email`).
   3. Backend verifies `user` is active and belongs to the same `AdminId` as `team`, upserts `TeamMembership`, and returns `200 OK`.
   4. **Remove Member:** Caller sends `DELETE /api/teams/{teamId}/members/{userId}`. Inside one transaction, backend deletes the `TeamMembership` row **and** unassigns any open tasks (`Status != Done`, `DeletedAt == null`) in `{teamId}` where `AssigneeId == userId` (keeping `Done` history), broadcasts `TaskUpdated` for affected tasks, and returns `204 No Content`.
 * **Business rules:**
@@ -152,7 +152,7 @@ This document defines every locked feature of the **Multi-Team Task Management S
   * A **User** can belong to multiple **Teams** with different roles (e.g., **Team Lead** in Team A, **Member** in Team B).
 * **Edge/error cases:**
   * Assigning a 2nd **Team Lead** to a **Team** that already has one → `409 Conflict` (must demote/remove existing lead first).
-  * Adding a user from another **Admin**'s scope or an inactive user → `422 Unprocessable Entity` (or `404 Not Found` for cross-Admin request).
+  * Adding a user from another **Admin**'s scope returns `404 Not Found` (cross-Admin isolation). Adding an inactive user returns `422 Unprocessable Entity`. Adding a non-`Standard` user returns `404 Not Found` for `Admin` and `422 Unprocessable Entity` for `SuperAdmin`.
   * Duplicate team name under same Admin → `409 Conflict`.
 * **Must NOT do:**
   * Must NOT drop `Team.AdminId` or store the owning **Admin** inside `TeamMemberships`.

@@ -23,3 +23,13 @@ node_modules/
 dist/
 .kiro/
 graphify-out/
+
+# Local AI and editor tool configs
+.agents/
+.claude/
+.code-review-graphignore
+.cursorrules
+.mcp.json
+.opencode.json
+.windsurfrules
+skills/

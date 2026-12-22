@@ -1,0 +1,35 @@
+# Tasks
+
+## 1. Backend Policies, Role Routing & Error Hardening (G1, G2, G7)
+
+- [x] 1.1 Add `src/TMS.Api/Common/Auth/Policies.cs` (`SuperAdminOnly`, `AdminOrSuperAdmin`) and `src/TMS.Api/Common/Auth/UserRouteHelper.cs` (`IsTeamLeadAsync`, `ResolveDefaultRoute`) `[G1, G2, G7]`
+- [x] 1.2 Update `src/TMS.Api/Common/Errors/GlobalExceptionHandler.cs` (walk from `exception` for direct `SqlException` `2601`/`2627` + SQL `1205` deadlock → `409`) and `src/TMS.Api/Program.cs` (`AddAuthorization` policies, `allowIntegerValues: false` on `JsonStringEnumConverter`) `[G1, G2, G7]`
+- [x] 1.3 Update `UserDto.cs`, `AuthSessionResult.cs` (decoupled claim fields + optional `UserDto? User`), `AuthClaims.cs` (add raw-claim `CreatePrincipal` overload), `LoginHandler.cs`, `GetMeHandler.cs` (intermediate projection), `ChangePasswordHandler.cs` (no `IsTeamLeadAsync`; reorder `PasswordResetOtps -> Users`; keep `!= 1` → `401` + `Evict`), and `AuthController.cs` (null guard on `User`, raw-claim `SignInSessionAsync`) `[G1, G2, G7]`
+
+## 2. Backend Governance Vertical Slices (G1, G2, G7)
+
+- [x] 2.1 Add DTOs under `src/TMS.Api/DTOs/`: `SuperAdmin/` (`AdminDto`, `CreateAdminRequest`, `ReassignTeamRequest` with `Guid? TargetAdminId`, `ReassignTeamResultDto`), `Users/` (`ManagedUserDto`, `CreateUserRequest`, `AdminResetPasswordRequest`), and `Teams/` (`TeamDto`, `CreateTeamRequest`, `TeamMemberDto`, `UpsertTeamMemberRequest` with `TeamRole? Role`) `[G1, G2, G7]`
+- [x] 2.2 Add `SuperAdminController.cs`, `GetAdminsHandler.cs`, `CreateAdminHandler.cs`, and `ReassignOrphanedTeamHandler.cs` (`.AsNoTracking()` `Teams` `UPDLOCK, HOLDLOCK`, `Teams -> TeamMemberships -> Tasks`, same-Admin `400`, sets `Teams.AdminId` only — no `UpdatedAt` on `Team` — and clears active & soft-deleted open tasks with `Tasks.UpdatedAt = now`) `[G1, G2, G7]`
+- [x] 2.3 Add `UsersController.cs`, `GetUsersHandler.cs` (active + inactive, ordered by `Email`), `CreateUserHandler.cs` (`PasswordRules` `400` first, auto-stamp for `Admin`, required active `Admin` for `SuperAdmin`), and `AdminResetPasswordHandler.cs` (`404` before self/password checks for `Admin`; `SuperAdmin` `400` self / `403` other `SuperAdmin`; inactive `422`; explicit `AdminId.HasValue` branch; `PasswordResetOtps -> Users`; evict cache after commit) `[G1, G2, G7]`
+- [x] 2.4 Add `TeamsController.cs`, `GetTeamsHandler.cs` (ordered by `Name`, `Id`), `CreateTeamHandler.cs` (trim, CI collation, whitespace `400`), `GetTeamMembersHandler.cs` (`AdminOrSuperAdmin`, single projection, `TeamLead`-first then `Email`), `UpsertTeamMemberHandler.cs` (nullable `Role`, `.AsNoTracking()` `Teams` lock, `Admin` `404` on non-`Standard`/cross-Admin, tracked `Add`/update + `SaveChangesAsync()` preserving `JoinedAt`, distinct `UX_TeamMemberships_OneLeadPerTeam` vs `PK_TeamMemberships` vs fallback `409`), and `RemoveTeamMemberHandler.cs` (`.AsNoTracking()` `Teams` lock, `Teams -> TeamMemberships -> Tasks`, active open tasks only); register all 11 scoped handlers in `Program.cs`. Run `dotnet build TMS.slnx --nologo` `[G1, G2, G7]`
+
+## 3. Backend Tests (G1, G2)
+
+- [x] 3.1 Update `tests/TMS.Api.Tests/AuthIntegrationTests.cs` (per itemized list in `docs/designs/phase-2.md` §1.2), add direct `SqlException` (`2601`/`2627`) and SQL `1205` tests in `tests/TMS.Api.Tests/AntiforgeryFilterTests.cs`, and add `tests/TMS.Api.Tests/GovernanceIntegrationTests.cs` covering all `G2` invariants (incl. `{}`, `1`, `"1"` enum/required `400` payloads and `SuperAdmin` resetting an `Admin` with `AdminId == null`). Run `G1` & `G2` `[G1, G2]`
+
+## 4. Frontend Packages, UI Primitives & Shared Components (G3, G4, G5, G7)
+
+- [x] 4.1 Install `@radix-ui/react-dialog` and `@radix-ui/react-select` in `src/TMS.Web` (leave existing `src/lib/utils.ts` untouched); add `src/TMS.Web/src/lib/generatePassword.ts`; invoke `ui-ux-pro-max`, `unslop`, `baseline-ui`, `improve-ui` skills; add Brand-Kit-styled primitives under `src/TMS.Web/src/components/ui/` (`button`, `badge`, `dialog`, `input`, `select`, `table`); add jsdom polyfills for `@radix-ui/react-select` in `src/TMS.Web/src/__tests__/setup.ts` `[G3, G5, G7]`
+- [x] 4.2 Add shared reusable components under `src/TMS.Web/src/components/`: `DashboardLayout.tsx` (per-role nav map), `CredentialsCard.tsx` (`try/catch` clipboard fallback), `TempPasswordField.tsx` (password toggle + `"Generate"`), `ResetPasswordModal.tsx` (shows `CredentialsCard` on `204`) `[G3, G4, G5, G7]`
+- [x] 4.3 Update `src/TMS.Web/src/types/api.ts`, `src/TMS.Web/src/features/auth/{AuthGuard.tsx,LoginPage.tsx,ChangePasswordPage.tsx}` (route precedence + role-derived `safeDefaultRoute` fallback + `/me` refetch error retry), and `src/TMS.Web/src/App.tsx` (delete `HomeShell`; wire 5 routes + inline `StandardWorkspace`) `[G3, G4, G5, G7]`
+
+## 5. Frontend Governance Features & Tests (G3, G4, G5, G7)
+
+- [x] 5.1 Add `src/TMS.Web/src/features/super-admin/{useAdmins.ts,AdminManagementPage.tsx,CreateAdminModal.tsx,ReassignTeamModal.tsx}` (using canonical query keys & invalidations in `docs/designs/phase-2.md` §2.5; `ReassignTeamModal` opened per Admin row) `[G3, G4, G5, G7]`
+- [x] 5.2 Add `src/TMS.Web/src/features/teams/{useTeams.ts,useUsers.ts,TeamManagementPage.tsx,TeamsPanel.tsx,MembersPanel.tsx,UsersDirectoryPanel.tsx,CreateTeamModal.tsx,CreateUserModal.tsx,AddMemberModal.tsx}` (two tabs: `"Teams & Members"` + `"Users"`; `TeamLead` option stays enabled for `409`; `AddMemberModal` filters active `Standard` users in `selectedTeam.adminId`; inactive Reset Password disabled) `[G3, G4, G5, G7]`
+- [x] 5.3 Update auth test files (`AuthGuard`, `LoginPage`, `ChangePasswordPage`, `ForgotPasswordPage`, `HomeShellLogout` — add `GET /api/super-admin/admins` MSW handler & update `"Workspace Ready"` assertion) and add `src/__tests__/lib/generatePassword.test.ts`, `useAdmins.test.ts`, `AdminManagementPage.test.tsx`, `useTeams.test.ts`, `useUsers.test.ts`, `TeamManagementPage.test.tsx`. Run `G3`, `G4`, and `G5` `[G3, G4, G5]`
+
+## 6. Documentation Sync & Final Verification (G6, G7, G8)
+
+- [x] 6.1 Update `Documents/project_rules.md` (reusable components rule: do not recreate a dashboard per role; §1 folder layout incl. `AdminResetPasswordHandler.cs`, `GetTeamMembersHandler.cs`, `UserRouteHelper.cs`, shared UI paths; §3.4 direct `SqlException` + SQL `1205` → `409`), `Documents/feature_specifications.md` (§1 `isTeamLead`/`defaultRoute` & line 14, §3 line 74 & role routes replacing *"Must NOT build separate landing dashboards per role"*, §6 `GET /api/teams/{teamId}/members` & line 172), and `Documents/architecture_decisions_and_folder_structure.md` (§4.1 `AdminResetPasswordHandler.cs`, `GetTeamMembersHandler.cs`, `UserRouteHelper.cs`, frontend paths; §5.3 `UserDto`; §5.5 `GET /api/teams/{teamId}/members`). Run `G8` `[G8]`
+- [x] 6.2 Run `G7` automated scope/dependency/hygiene check and complete `G6` manual live browser walkthrough (all role routes, isolation, team transfer, 2nd `TeamLead` `409`, member removal, `StandardWorkspace` joined teams, copyable temp credentials, UI skills & style audit) `[G6, G7]`
