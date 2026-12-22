@@ -14,6 +14,7 @@ erDiagram
     Users ||--o{ Tasks : "AssigneeId (0..N, RESTRICT)"
     Users ||--o{ Tasks : "CreatedById (0..N, RESTRICT)"
     Users ||--o{ Tasks : "DeletedById (0..N, RESTRICT)"
+    Users ||--o{ Tasks : "LastStatusChangedById (0..N, RESTRICT)"
 
     Users {
         uniqueidentifier Id PK "Guid.CreateVersion7()"
@@ -67,6 +68,9 @@ erDiagram
         datetimeoffset UpdatedAt
         datetimeoffset DeletedAt "NULL = active; non-null = soft deleted"
         uniqueidentifier DeletedById FK "NULL unless soft deleted"
+        uniqueidentifier LastStatusChangedById FK "NULL until status changes"
+        datetimeoffset LastStatusChangedAt "NULL until status changes"
+        nvarchar LastStatusChangedFrom "32, NULL: ToDo | InProgress | Done"
         rowversion RowVersion "Optimistic concurrency"
     }
 ```
@@ -152,6 +156,9 @@ public sealed class TaskItem
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? DeletedAt { get; set; }
     public Guid? DeletedById { get; set; }
+    public Guid? LastStatusChangedById { get; set; }
+    public DateTimeOffset? LastStatusChangedAt { get; set; }
+    public WorkStatus? LastStatusChangedFrom { get; set; }
     public byte[] RowVersion { get; set; } = [];
 
     public User Admin { get; set; } = null!;
@@ -159,6 +166,7 @@ public sealed class TaskItem
     public User? Assignee { get; set; }
     public User CreatedBy { get; set; } = null!;
     public User? DeletedBy { get; set; }
+    public User? LastStatusChangedBy { get; set; }
 }
 ```
 
@@ -168,6 +176,7 @@ b.Entity<User>().Property(x => x.Role).HasConversion<string>().HasMaxLength(32);
 b.Entity<TeamMembership>().Property(x => x.Role).HasConversion<string>().HasMaxLength(32);
 b.Entity<TaskItem>().Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
 b.Entity<TaskItem>().Property(x => x.Priority).HasConversion<string>().HasMaxLength(32);
+b.Entity<TaskItem>().Property(x => x.LastStatusChangedFrom).HasConversion<string>().HasMaxLength(32);
 ```
 
 ---
@@ -235,6 +244,11 @@ CREATE INDEX IX_Tasks_Assignee_Status
 -- Brevo Email OTP cooldown and latest-OTP lookup
 CREATE INDEX IX_PasswordResetOtps_UserId_CreatedAt
     ON PasswordResetOtps (UserId, CreatedAt);
+
+-- Filtered FK index for last status change attribution
+CREATE INDEX IX_Tasks_LastStatusChangedById
+    ON Tasks (LastStatusChangedById)
+    WHERE [LastStatusChangedById] IS NOT NULL;
 ```
 
 ---

@@ -67,8 +67,8 @@ This document defines every locked feature of the **Multi-Team Task Management S
 
 * **Purpose:** Provide a single real-time task workspace with role-adaptive navigation, status counters, filtering, and live sync (`All active roles: Super Admin, Admin, Team Lead, Member`).
 * **Happy path:**
-  1. Authenticated user lands on their `defaultRoute` (`/super-admin`, `/admin`, `/team-lead`, or `/member`; `/teams` is shared by `Admin` and `SuperAdmin`) rendered inside one shared `DashboardLayout` and fetches `GET /api/teams` + `GET /api/teams/{teamId}/tasks`.
-  2. UI renders top status summary counters (`ToDo`, `InProgress`, `Done`), filter bar (`Search`, `Status`, `Priority`, `Assignee`, `"My Tasks"` toggle), and TanStack Table v9.
+  1. Authenticated user lands on their `defaultRoute` (`/super-admin`, `/admin`, `/team-lead`, or `/member`; `/teams` is shared by `Admin` and `SuperAdmin`, and `/teams/:teamId/tasks` is shared by all roles) rendered inside one shared `DashboardLayout` + `SidebarNav` and fetches `GET /api/teams` + `GET /api/teams/{teamId}/tasks`.
+  2. UI renders whole-team non-deleted `statusCounts` summary counters (`To Do`, `In Progress`, `Done`), filter bar (`Search`, `Status`, `Priority`, `Assignee`, `"My Tasks"` toggle), and TanStack Table v9 with a `Last Status Change` column.
   3. Role-based sidebar displays:
      * **Member / Team Lead:** Joined **Teams** + `"My Tasks"` toggle.
      * **Admin:** Owned **Teams** + `Users`, `Teams`, and `Trash` navigation.
@@ -85,7 +85,7 @@ This document defines every locked feature of the **Multi-Team Task Management S
   * Filter returns 0 rows → empty table state with *"Clear filters"* button.
   * SignalR disconnects → top bar shows `○ Reconnecting` badge and refetches active query on reconnect.
 * **Must NOT do:**
-  * Must compose role routes from shared reusable components (`DashboardLayout`, `TeamManagementPage`, `StandardWorkspace`, `ResetPasswordModal`) rather than duplicating dashboards per role.
+  * Must compose role routes from shared reusable components (`DashboardLayout`, `SidebarNav`, `TeamManagementPage`, `TaskTablePage`, `ResetPasswordModal`) rather than duplicating dashboards per role.
   * Must NOT trigger full-page spinners or full table refetches on every SignalR event.
   * Must NOT build a drag-and-drop Kanban board.
 * **Acceptance criteria:**
@@ -173,7 +173,7 @@ This document defines every locked feature of the **Multi-Team Task Management S
   4. Backend inserts `TaskItem` with `Status = WorkStatus.ToDo`, `AdminId = team.AdminId`, `CreatedById = currentUserId`.
   5. Backend broadcasts `TaskCreated(dto)` to SignalR group `team-{teamId}` and returns `201 Created` with full `TaskDto` (including Base64 `rowVersion`).
 * **Business rules:**
-  * **Valid Assignee Pool:** Active user in `TeamMemberships` for `{teamId}` **OR** the Team's owning `Admin` **OR** an active `SuperAdmin`.
+  * **Valid Assignee Pool:** Active user in `TeamMemberships` for `{teamId}` **OR** the Team's owning `Admin` **OR** an active `SuperAdmin`. Loaded for `TeamParticipant` callers via `GET /api/teams/{teamId}/assignees` (`[{ userId, email, roleLabel }]`).
   * `Title` is required (max 200 chars); `Description` max 2000 chars.
   * Unassigned tasks (`AssigneeId = null`) are valid; their **Status** cannot be changed until assigned.
 * **Edge/error cases:**
@@ -217,7 +217,7 @@ This document defines every locked feature of the **Multi-Team Task Management S
   2. TanStack Query `onMutate` snapshots cache and optimistically updates the row's `status`.
   3. Frontend sends `PATCH /api/teams/{teamId}/tasks/{taskId}/status` with `{ status, rowVersion }`.
   4. Backend validates `TaskAssigneeOnly` (`Task.AssigneeId == CurrentUserId`) and `RowVersion`.
-  5. SQL Server updates `Status` and `UpdatedAt`, returns new `RowVersion`.
+  5. SQL Server updates `Status`, `LastStatusChangedById`, `LastStatusChangedFrom`, `LastStatusChangedAt`, and `UpdatedAt`, returns new `RowVersion` (no-op same-status updates with current `RowVersion` return `200` without modifying `LastStatusChanged*`, `UpdatedAt`, or `RowVersion`).
   6. Backend broadcasts `TaskUpdated(dto)` to `team-{teamId}` and returns `200 OK`.
 * **Business rules:**
   * **Strict Assignee-Only:** Even a **Team Lead**, **Admin**, or **Super Admin** receives `403 Forbidden` if they are not `Task.AssigneeId`.

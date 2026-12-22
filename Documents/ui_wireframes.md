@@ -82,16 +82,17 @@ Step 1: Email             Step 2: Verify OTP        Step 3: New Password
 | TEAMS            | [ Search title... ] [ Status v ] [ Priority v ]           |
 | > Team Alpha     | [ Assignee v ]  [x] My Tasks Only        [ + New Task ]   |
 |   Team Beta      |-----------------------------------------------------------|
-|                  | Title            | Status       | Prio | Assignee  | Act. |
-| MANAGE (Admin+)  |------------------+--------------+------+-----------+------|
-|   Teams & Users  | Setup SQL index  | [InProgress v]| High | Bob       | ✎ 🗑 |
-|   Trash (2)      | Build SignalR    | [ToDo      v]| Med  | Alice     | ✎ 🗑 |
-|                  | Fix cookie CSRF  | [Done      v]| High | Bob       | ✎ 🚫 |
-| SYSTEM (Super)   | Write E2E tests  | [ToDo      v]| Low  | Unassigned| ✎ 🗑 |
-|   Admins         |-----------------------------------------------------------|
-|                  | Showing 1-4 of 15            [ < Prev ]  1 / 4  [Next >]  |
-+------------------+-----------------------------------------------------------+
+|                  | Title            | Status        | Prio | Assignee   | Due Date   | Last Status Change                     | Act. |
+| MANAGE (Admin+)  |------------------+---------------+------+------------+------------+----------------------------------------+------|
+|   Teams & Users  | Setup SQL index  | [InProgress v]| High | Bob        | 2026-12-28 | bob@co.com changed To Do → In Progress | ✎ 🗑 |
+|   Trash (2)      | Build SignalR    | [ToDo      v] | Med  | Alice      | —          | —                                      | ✎ 🗑 |
+|                  | Fix cookie CSRF  | [Done      v] | High | Bob        | 2026-12-20 | bob@co.com changed In Progress → Done  | ✎ 🚫 |
+| SYSTEM (Super)   | Write E2E tests  | [ToDo      v] | Low  | Unassigned | 2026-12-30 | —                                      | ✎ 🗑 |
+|   Admins         |--------------------------------------------------------------------------------------------------------------|
+|                  | Showing 1-4 of 15                                                                [ < Prev ]  1 / 4  [Next >]  |
++------------------+--------------------------------------------------------------------------------------------------------------+
 * Admin filter dropdown visible to Super Admin only.
+* `Last Status Change` column format: `"<email> changed <from> → <status> at <time>"` (or `"—"` when never changed).
 ```
 
 ---
