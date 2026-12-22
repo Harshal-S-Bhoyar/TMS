@@ -33,7 +33,8 @@ function renderChangePassword() {
               </AuthGuard>
             }
           />
-          <Route path="/" element={<div>HOME_PAGE</div>} />
+          <Route path="/super-admin" element={<div>SUPER_ADMIN_PAGE</div>} />
+          <Route path="/login" element={<div>LOGIN_PAGE</div>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>
@@ -49,7 +50,9 @@ describe("ChangePasswordPage", () => {
           email: "u@example.com",
           role: "SuperAdmin",
           adminId: null,
-          mustChangePassword: true
+          mustChangePassword: true,
+          isTeamLead: false,
+          defaultRoute: "/super-admin"
         })
       )
     );
@@ -63,7 +66,7 @@ describe("ChangePasswordPage", () => {
     expect(screen.getByText("Passwords do not match.")).toBeInTheDocument();
   });
 
-  it("refreshes CSRF, awaits currentUser refetch, and navigates to / on success", async () => {
+  it("refreshes CSRF, awaits currentUser refetch, and navigates straight to defaultRoute", async () => {
     let csrfCalls = 0;
     let meCalls = 0;
     server.use(
@@ -79,7 +82,9 @@ describe("ChangePasswordPage", () => {
           email: "u@example.com",
           role: "SuperAdmin",
           adminId: null,
-          mustChangePassword: meCalls === 1
+          mustChangePassword: meCalls === 1,
+          isTeamLead: false,
+          defaultRoute: "/super-admin"
         });
       })
     );
@@ -91,9 +96,46 @@ describe("ChangePasswordPage", () => {
     fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "NewPass1!" } });
     fireEvent.click(screen.getByRole("button", { name: "Update password" }));
 
-    await waitFor(() => expect(screen.getByText("HOME_PAGE")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("SUPER_ADMIN_PAGE")).toBeInTheDocument());
     expect(csrfCalls).toBe(2);
     expect(meCalls).toBeGreaterThanOrEqual(2);
+  });
+
+  it("shows retry banner and Sign in link when /me refetch fails after 204", async () => {
+    let meCalls = 0;
+    server.use(
+      http.get(`${API_URL}/api/auth/antiforgery`, () => HttpResponse.json({ token: "csrf-1" })),
+      http.post(`${API_URL}/api/auth/change-password`, () => new HttpResponse(null, { status: 204 })),
+      http.get(`${API_URL}/api/auth/me`, () => {
+        meCalls += 1;
+        if (meCalls === 1) {
+          return HttpResponse.json({
+            id: "u1",
+            email: "u@example.com",
+            role: "SuperAdmin",
+            adminId: null,
+            mustChangePassword: true,
+            isTeamLead: false,
+            defaultRoute: "/super-admin"
+          });
+        }
+        return HttpResponse.json({ status: 500, title: "Server error" }, { status: 500 });
+      })
+    );
+
+    renderChangePassword();
+    await waitFor(() => expect(screen.getByLabelText("Current password")).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText("Current password"), { target: { value: "OldPass1!" } });
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "NewPass1!" } });
+    fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "NewPass1!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument());
+    expect(screen.getByLabelText("Current password")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Update password" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(screen.getByText("LOGIN_PAGE")).toBeInTheDocument());
   });
 
   it("shows inline error on 422 unchanged password", async () => {
@@ -104,7 +146,9 @@ describe("ChangePasswordPage", () => {
           email: "u@example.com",
           role: "SuperAdmin",
           adminId: null,
-          mustChangePassword: true
+          mustChangePassword: true,
+          isTeamLead: false,
+          defaultRoute: "/super-admin"
         })
       ),
       http.get(`${API_URL}/api/auth/antiforgery`, () => HttpResponse.json({ token: "csrf-1" })),
@@ -137,7 +181,9 @@ describe("ChangePasswordPage", () => {
           email: "u@example.com",
           role: "SuperAdmin",
           adminId: null,
-          mustChangePassword: true
+          mustChangePassword: true,
+          isTeamLead: false,
+          defaultRoute: "/super-admin"
         })
       ),
       http.get(`${API_URL}/api/auth/antiforgery`, () => HttpResponse.json({ token: "csrf-1" })),

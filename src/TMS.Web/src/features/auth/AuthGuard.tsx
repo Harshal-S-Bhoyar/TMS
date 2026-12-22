@@ -1,6 +1,54 @@
 import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
+import type { UserDto } from "../../types/api";
 import { useCurrentUser } from "./useCurrentUser";
+
+const VALID_DEFAULT_ROUTES = ["/super-admin", "/admin", "/team-lead", "/member"];
+
+export function safeDefaultRoute(user: UserDto): string {
+  if (VALID_DEFAULT_ROUTES.includes(user.defaultRoute) && isRoleAllowedForPath(user, user.defaultRoute)) {
+    return user.defaultRoute;
+  }
+
+  // Fallback derived from role + isTeamLead so malformed server routes never loop to /login
+  if (user.role === "SuperAdmin") {
+    return "/super-admin";
+  }
+
+  if (user.role === "Admin") {
+    return "/admin";
+  }
+
+  if (user.isTeamLead) {
+    return "/team-lead";
+  }
+
+  return "/member";
+}
+
+function isRoleAllowedForPath(user: UserDto, pathname: string): boolean {
+  if (pathname === "/super-admin") {
+    return user.role === "SuperAdmin";
+  }
+
+  if (pathname === "/admin") {
+    return user.role === "Admin";
+  }
+
+  if (pathname === "/teams") {
+    return user.role === "Admin" || user.role === "SuperAdmin";
+  }
+
+  if (pathname === "/team-lead") {
+    return user.role === "Standard" && user.isTeamLead;
+  }
+
+  if (pathname === "/member") {
+    return user.role === "Standard" && !user.isTeamLead;
+  }
+
+  return false;
+}
 
 interface AuthGuardProps {
   children: ReactNode;
@@ -14,28 +62,17 @@ export function AuthGuard({ children }: AuthGuardProps) {
   const isForgotPassword = pathname === "/forgot-password";
   const isLogin = pathname === "/login";
   const isChangePassword = pathname === "/change-password";
-  const isKnownRoute = isForgotPassword || isLogin || isChangePassword || pathname === "/";
-
-  if (!isKnownRoute) {
-    if (isPending || isError) {
-      return <Navigate to="/" replace />;
-    }
-
-    if (user === null) {
-      return <Navigate to="/login" replace />;
-    }
-
-    if (user.mustChangePassword) {
-      return <Navigate to="/change-password" replace />;
-    }
-
-    return <Navigate to="/" replace />;
-  }
+  const isProtectedRoleRoute =
+    pathname === "/super-admin" ||
+    pathname === "/admin" ||
+    pathname === "/teams" ||
+    pathname === "/team-lead" ||
+    pathname === "/member";
 
   // Forgot Password remains reachable while loading, on error, unauthenticated, or forced-change
   if (isForgotPassword) {
     if (!isPending && !isError && user !== null && !user.mustChangePassword) {
-      return <Navigate to="/" replace />;
+      return <Navigate to={safeDefaultRoute(user)} replace />;
     }
 
     return <>{children}</>;
@@ -60,7 +97,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
           <button
             type="button"
             onClick={() => void refetch()}
-            className="rounded-full bg-[var(--md-sys-color-primary)] px-5 py-2 text-sm font-medium text-[var(--md-sys-color-on-primary)]"
+            className="rounded-full bg-[var(--md-sys-color-primary)] px-5 py-2 text-sm font-medium text-[var(--md-sys-color-on-primary)] cursor-pointer"
           >
             Retry
           </button>
@@ -85,8 +122,20 @@ export function AuthGuard({ children }: AuthGuardProps) {
     return <Navigate to="/change-password" replace />;
   }
 
-  if (isLogin || isChangePassword) {
-    return <Navigate to="/" replace />;
+  const targetRoute = safeDefaultRoute(user);
+
+  if (!isProtectedRoleRoute) {
+    if (pathname !== targetRoute) {
+      return <Navigate to={targetRoute} replace />;
+    }
+
+    return <>{children}</>;
+  }
+
+  if (!isRoleAllowedForPath(user, pathname)) {
+    if (pathname !== targetRoute) {
+      return <Navigate to={targetRoute} replace />;
+    }
   }
 
   return <>{children}</>;

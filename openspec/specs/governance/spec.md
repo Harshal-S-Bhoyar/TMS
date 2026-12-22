@@ -1,0 +1,128 @@
+# governance Specification
+
+## Purpose
+
+Defines Phase 2 governance for TMS: strict Admin isolation, authorization policies, database conflict and deadlock mapping, Admin account management, atomic orphaned team reassignment, Standard user management with manual password reset, team creation and roster operations, and role-based UI routing using shared reusable components.
+
+## Requirements
+
+### Requirement: Authorization Policies & Strict Admin Isolation
+`Program.cs` SHALL register `SuperAdminOnly` (`SuperAdmin`) and `AdminOrSuperAdmin` (`Admin`, `SuperAdmin`).
+- On tables without EF Core Named Query Filters (`Users`, `TeamMemberships`), handlers SHALL scope explicitly by `AdminId` / `Role`.
+- Handlers SHALL return `404 application/problem+json` (never `403` or `422`) when an `Admin` references a resource or user outside the calling Admin's `Standard`-user scope.
+- `JsonStringEnumConverter(null, allowIntegerValues: false)` SHALL reject integer enum values (`400`), and request DTO value types (`Guid? TargetAdminId`, `TeamRole? Role`) SHALL be nullable with `[Required]` so `{}` returns `400`.
+
+#### Scenario: Cross-Admin resource returns 404
+- **WHEN** Admin A calls `GET /api/teams/{teamId}/members`, `PUT/DELETE /api/teams/{teamId}/members/{userId}`, or `POST /api/users/{userId}/reset-password` for Admin B's team/user, or probes an `Admin`/`SuperAdmin` UUID
+- **THEN** the API returns `404 application/problem+json`
+
+#### Scenario: Standard user blocked from governance endpoints
+- **WHEN** a `Standard` user calls `SuperAdminOnly` or `AdminOrSuperAdmin` endpoints
+- **THEN** the API returns `403 application/problem+json`
+
+#### Scenario: Numeric enum or missing required value-type payload returns 400
+- **WHEN** a caller sends `{ "role": 1 }`, `{ "role": "1" }`, or `{}` to `PUT /api/teams/{teamId}/members/{userId}`, or `{}` to `POST /api/super-admin/teams/{teamId}/reassign`
+- **THEN** the API returns `400 application/problem+json`
+
+### Requirement: Database Conflict & Deadlock Error Mapping
+`GlobalExceptionHandler` SHALL start walking the exception chain at the root `Exception` (not only `InnerException`) so direct `SqlException` thrown by `ExecuteUpdateAsync`/`ExecuteDeleteAsync` is mapped alongside `DbUpdateException`.
+- SQL errors `2601`/`2627` SHALL map to `409 application/problem+json` (`"Duplicate record conflict."`).
+- SQL error `1205` (deadlock) SHALL map to `409 application/problem+json` (`"Concurrent modification conflict. Please retry."`).
+
+#### Scenario: Direct SqlException or deadlock maps to 409
+- **WHEN** `GlobalExceptionHandler` handles a direct `SqlException` with error `2601`, `2627`, or `1205`
+- **THEN** it returns `409 application/problem+json`
+
+### Requirement: Admin Management & Atomic Orphaned Team Reassignment
+- `GET /api/super-admin/admins`: returns active and inactive Admins ordered by `Email` with `id`, `email`, `isActive`, `teamCount`, `activeUserCount`, and `createdAt`.
+- `POST /api/super-admin/admins`: validates `PasswordRules.IsValid` (`400`), normalizes email, rejects duplicate email (`409`), creates `Admin` (`Id = Guid.CreateVersion7()`, `AdminId = null`, `MustChangePassword = true`, `SecurityStamp = Guid.NewGuid()`), returns `201 AdminDto`.
+- `POST /api/super-admin/teams/{teamId}/reassign`: validates `TargetAdminId` (`400` if omitted/`Guid.Empty`). Inside a `READ COMMITTED` transaction locking `Teams -> TeamMemberships -> Tasks` (`.AsNoTracking().FromSqlInterpolated($"SELECT * FROM Teams WITH (UPDLOCK, HOLDLOCK) WHERE Id = {teamId}")`):
+  1. Missing team → `404` (`"Team not found."`).
+  2. `targetAdminId == team.AdminId` → `400` (`"Team already belongs to this Admin."`).
+  3. Missing, inactive, or non-`Admin` target → `422` (`"Target Admin must be an active Admin account."`).
+  4. Duplicate team name under `targetAdminId` → `409` (`"Target Admin already has a team with this name."`).
+  5. Conditionally update `Teams.AdminId = targetAdminId` (`Team` has no `UpdatedAt` column; `!= 1` → `409`).
+  6. Delete all `TeamMemberships` for `{teamId}`.
+  7. Update `Tasks.AdminId = targetAdminId` on active and soft-deleted tasks (`.IgnoreQueryFilters(["SoftDelete"])`) and clear `AssigneeId = null` on active and soft-deleted open (`Status != Done`) tasks while preserving `Done` history.
+  8. Return `200 { teamId, newAdminId, tasksReassigned }` counting all moved tasks.
+
+#### Scenario: Orphaned team reassignment transfers scope cleanly
+- **WHEN** Super Admin reassigns Team Alpha (with active + soft-deleted open and `Done` tasks and memberships) from Admin A to Admin B
+- **THEN** the API returns `200` with total moved task count, Admin A sees `404` on Team Alpha, all old `TeamMemberships` are deleted, all open task assignees are `null`, and `Done` task history is preserved
+
+#### Scenario: Reassign to same Admin is blocked
+- **WHEN** Super Admin calls `POST /api/super-admin/teams/{teamId}/reassign` with `targetAdminId == team.AdminId`
+- **THEN** the API returns `400 application/problem+json` without modifying memberships or tasks
+
+#### Scenario: Create Admin validates password and uniqueness
+- **WHEN** Super Admin sends a weak password or duplicate email to `POST /api/super-admin/admins`
+- **THEN** the API returns `400` (weak password) or `409` (duplicate email)
+
+### Requirement: User Management & Manual Password Reset
+- `GET /api/users?adminId={guid?}`: returns active and inactive `Standard` users ordered by `Email` (`Admin` ignores `?adminId=`; unknown `?adminId=` returns `200 []`).
+- `POST /api/users`: validates `PasswordRules.IsValid` (`400`); `Admin` auto-stamps own `AdminId`; `SuperAdmin` requires an `adminId` belonging to an active `Admin` (`400` if omitted, `422` if missing, inactive, or non-`Admin`); rejects duplicate email (`409`); returns `201 ManagedUserDto` (`MustChangePassword = true`, `Role = Standard`, `isTeamLead = false`).
+- `POST /api/users/{userId}/reset-password`:
+  - `Admin`: resets own `Standard` users (including `TeamLead` and `Member`); returns `404` for cross-Admin users, `Admin`, or `SuperAdmin` (precedes self-check).
+  - `SuperAdmin`: resets `Admin` or `Standard`; returns `400` on self and `403` on another `SuperAdmin`.
+  - Inactive target → `422` (`"Cannot reset password for an inactive user."`).
+  - Validates `PasswordRules.IsValid` (`400`).
+  - Inside a transaction (lock order `PasswordResetOtps -> Users`): invalidates active `PasswordResetOtps`, updates `PasswordHash`, sets `MustChangePassword = true`, rotates `SecurityStamp` (explicit `AdminId.HasValue` vs `== null` check; `!= 1` → `409`), commits, then calls `SecurityStampValidator.Evict` **after commit**. Returns `204 No Content`.
+
+#### Scenario: Admin resets Team Lead password and old cookie fails
+- **WHEN** Admin A resets a Team Lead's password in Admin A's scope
+- **THEN** the API returns `204 No Content`, subsequent requests with the old cookie return `401`, and the user must change password on next login
+
+#### Scenario: Super Admin reset boundaries enforced
+- **WHEN** Super Admin targets self, another Super Admin, or an inactive user on `POST /api/users/{userId}/reset-password`
+- **THEN** the API returns `400` (self), `403` (other Super Admin), or `422` (inactive)
+
+#### Scenario: Inactive users remain visible
+- **WHEN** Admin or Super Admin calls `GET /api/users` or `GET /api/super-admin/admins` while inactive accounts exist
+- **THEN** inactive accounts are returned with `isActive: false`
+
+#### Scenario: Create user enforces Admin scoping and rules
+- **WHEN** Super Admin omits `adminId` or passes a missing/inactive/non-`Admin` `adminId` on `POST /api/users`
+- **THEN** the API returns `400` (omitted) or `422` (missing, inactive, or non-`Admin`)
+
+### Requirement: Team Creation, Roster Endpoint & Safe Member Removal
+- `GET /api/teams?adminId={guid?}`: returns lightweight `TeamDto` items ordered by `Name`, then `Id` (`SuperAdmin` all + optional `?adminId=`, unknown `?adminId=` → `200 []`; `Admin` own; `Standard` joined only).
+- `POST /api/teams`: trims `name` (whitespace-only → `400`, `MaxLength(100)`); `Admin` auto-stamps own `AdminId`; `SuperAdmin` requires an `adminId` belonging to an active `Admin` (`400` omitted, `422` missing, inactive, or non-`Admin`); duplicate name under same `Admin` → `409`; returns `201 TeamDto`.
+- `GET /api/teams/{teamId}/members` (`AdminOrSuperAdmin`): single `.AsNoTracking()` projection query ordered by `TeamLead` first, then `Email`; returns `404` for missing/cross-Admin team, `403` for `Standard`.
+- `PUT /api/teams/{teamId}/members/{userId}` (`AdminOrSuperAdmin`): validates `Role.HasValue && Enum.IsDefined` (`400`); locks `Teams` first (`.AsNoTracking()` `WITH (UPDLOCK, HOLDLOCK)`); `Admin` gets `404` on missing/cross-Admin team or any non-`Standard` / cross-Admin user; `SuperAdmin` gets `404` on cross-Admin `Standard` user and `422` on non-`Standard` user; inactive user → `422`; uses tracked entity `Add`/update + `SaveChangesAsync()` (preserving `JoinedAt`); catches `DbUpdateException` unique violations returning `"Team already has a Team Lead. Demote the current Lead first."` (`UX_TeamMemberships_OneLeadPerTeam`), `"User is already a member of this team."` (`PK_TeamMemberships`), or `"Concurrent modification conflict. Please retry."` (fallback); returns `200 TeamMemberDto`.
+- `DELETE /api/teams/{teamId}/members/{userId}` (`AdminOrSuperAdmin`): locks `Teams` first (`.AsNoTracking()` `WITH (UPDLOCK, HOLDLOCK)`), `404` for missing/cross-Admin team or non-member; deletes `TeamMembership` and clears `AssigneeId = null` on active open (`Status != Done`, `DeletedAt == null`) tasks in that team (preserving `Done` history); returns `204`.
+
+#### Scenario: Second Team Lead is blocked with 409
+- **WHEN** Admin assigns a second `TeamLead` to a team that already has one (sequentially or concurrently)
+- **THEN** the API returns `409` with `"Team already has a Team Lead. Demote the current Lead first."`
+
+#### Scenario: Super Admin adding non-Standard user returns 422 while Admin gets 404
+- **WHEN** a caller calls `PUT /api/teams/{teamId}/members/{adminOrSuperAdminId}`
+- **THEN** `Admin` receives `404` and `SuperAdmin` receives `422`
+
+#### Scenario: Removing member unassigns active open tasks only
+- **WHEN** Admin removes a member assigned to one `ToDo` task and one `Done` task in Team Alpha
+- **THEN** the API returns `204`, the membership is deleted, the `ToDo` task becomes unassigned, and the `Done` task keeps its assignee
+
+#### Scenario: Team roster orders Team Lead first then email
+- **WHEN** Admin calls `GET /api/teams/{teamId}/members` on a team with multiple members and one Team Lead
+- **THEN** the response places the `TeamLead` first followed by remaining members sorted alphabetically by `email`
+
+### Requirement: Role-Based UI Routing & Shared Reusable Components
+The SPA SHALL route `/super-admin`, `/admin`, `/teams` (shared by `Admin` and `SuperAdmin`; `SuperAdmin` filter defaults to All Admins), `/team-lead`, and `/member` through one shared `DashboardLayout` and reusable feature components:
+- `DashboardLayout`: shared by all 5 authenticated routes.
+- `TeamManagementPage`: shared by `/admin` and `/teams`.
+- `StandardWorkspace` (`src/TMS.Web/src/features/teams/StandardWorkspace.tsx`): shared by `/team-lead` and `/member`, displaying joined teams from `GET /api/teams` and Phase 3 placeholder note.
+- `ResetPasswordModal`, `TempPasswordField`, `CredentialsCard`: shared by `AdminManagementPage` and `TeamManagementPage`.
+- Temp password modals SHALL provide manual input, a CSPRNG `"Generate"` button (`generatePassword.ts`, 16 alphanumeric ASCII chars), and a one-time copyable `CredentialsCard` stored in React state only (cleared on modal close).
+
+#### Scenario: Each role lands on its designated route using shared components
+- **WHEN** `SuperAdmin`, `Admin`, `TeamLead`, or `Member` logs in
+- **THEN** the SPA redirects to `safeDefaultRoute(user)`, redirects cross-role URL visits to `safeDefaultRoute(user)`, and renders the shared components for that route
+
+#### Scenario: Standard workspace displays joined teams
+- **WHEN** a `Member` or `TeamLead` lands on `/member` or `/team-lead`
+- **THEN** `StandardWorkspace` displays their joined teams from `GET /api/teams` (or an empty state if none)
+
+#### Scenario: Credentials card clears on modal close
+- **WHEN** an Admin or Super Admin creates a user/admin or resets a password (`204`)
+- **THEN** `CredentialsCard` displays the temporary password until the modal closes, after which React state clears it

@@ -65,6 +65,14 @@ public sealed class AuthController : ApiControllerBase
             return ToActionResult(result);
         }
 
+        if (result.Value.User == null)
+        {
+            _logger.LogError("LoginHandler succeeded without a UserDto payload");
+            return Problem(
+                statusCode: StatusCodes.Status500InternalServerError,
+                title: "An unexpected error occurred");
+        }
+
         await SignInSessionAsync(result.Value);
         return Ok(result.Value.User);
     }
@@ -118,7 +126,7 @@ public sealed class AuthController : ApiControllerBase
         }
 
         Result<AuthSessionResult> result = await handler.HandleAsync(userId.Value, request, ct);
-        if (!result.IsSuccess || result.Value == null)
+        if (!result.IsSuccess)
         {
             if (result.StatusCode == StatusCodes.Status401Unauthorized)
             {
@@ -126,6 +134,14 @@ public sealed class AuthController : ApiControllerBase
             }
 
             return ToActionResult(result);
+        }
+
+        if (result.Value == null)
+        {
+            _logger.LogError("ChangePasswordHandler succeeded without an AuthSessionResult payload");
+            return Problem(
+                statusCode: StatusCodes.Status500InternalServerError,
+                title: "An unexpected error occurred");
         }
 
         await SignInSessionAsync(result.Value);
@@ -175,7 +191,12 @@ public sealed class AuthController : ApiControllerBase
 
     private async Task SignInSessionAsync(AuthSessionResult session)
     {
-        ClaimsPrincipal principal = AuthClaims.CreatePrincipal(session.User, session.SecurityStamp);
+        ClaimsPrincipal principal = AuthClaims.CreatePrincipal(
+            session.Id,
+            session.Email,
+            session.Role,
+            session.AdminId,
+            session.SecurityStamp);
         var properties = new AuthenticationProperties
         {
             IsPersistent = false,

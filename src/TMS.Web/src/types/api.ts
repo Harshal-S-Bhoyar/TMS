@@ -21,6 +21,82 @@ export interface UserDto {
   role: SystemRole;
   adminId: string | null;
   mustChangePassword: boolean;
+  isTeamLead: boolean;
+  defaultRoute: string;
+}
+
+export interface AdminDto {
+  id: string;
+  email: string;
+  isActive: boolean;
+  teamCount: number;
+  activeUserCount: number;
+  createdAt: string;
+}
+
+export interface CreateAdminRequest {
+  email: string;
+  password: string;
+}
+
+export interface ReassignTeamRequest {
+  targetAdminId: string;
+}
+
+export interface ReassignTeamResultDto {
+  teamId: string;
+  newAdminId: string;
+  tasksReassigned: number;
+}
+
+export interface ManagedUserDto {
+  id: string;
+  email: string;
+  role: SystemRole;
+  adminId: string;
+  adminEmail: string;
+  isActive: boolean;
+  mustChangePassword: boolean;
+  isTeamLead: boolean;
+  createdAt: string;
+}
+
+export interface CreateUserRequest {
+  email: string;
+  password: string;
+  adminId?: string;
+}
+
+export interface AdminResetPasswordRequest {
+  newPassword: string;
+}
+
+export interface TeamDto {
+  id: string;
+  name: string;
+  adminId: string;
+  adminEmail: string;
+  leadUserId: string | null;
+  leadEmail: string | null;
+  memberCount: number;
+  createdAt: string;
+}
+
+export interface CreateTeamRequest {
+  name: string;
+  adminId?: string;
+}
+
+export interface TeamMemberDto {
+  userId: string;
+  email: string;
+  isActive: boolean;
+  role: TeamRole;
+  joinedAt: string;
+}
+
+export interface UpsertTeamMemberRequest {
+  role: TeamRole;
 }
 
 export interface LoginRequest {

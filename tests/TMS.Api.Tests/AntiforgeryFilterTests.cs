@@ -157,6 +157,50 @@ public sealed class AntiforgeryFilterTests : IClassFixture<WebApplicationFactory
         Assert.StartsWith("application/problem+json", context.Response.ContentType);
     }
 
+    [Theory]
+    [InlineData(2601)]
+    [InlineData(2627)]
+    public async Task GlobalExceptionHandler_DirectUniqueSqlException_Returns409ProblemDetails(int sqlErrorNumber)
+    {
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+        var context = new DefaultHttpContext();
+        using var responseBody = new MemoryStream();
+        context.Response.Body = responseBody;
+
+        SqlException sqlException = CreateSqlException(sqlErrorNumber);
+
+        bool handled = await handler.TryHandleAsync(context, sqlException, CancellationToken.None);
+
+        Assert.True(handled);
+        Assert.Equal(StatusCodes.Status409Conflict, context.Response.StatusCode);
+        Assert.StartsWith("application/problem+json", context.Response.ContentType);
+        responseBody.Position = 0;
+        using var reader = new StreamReader(responseBody);
+        string body = await reader.ReadToEndAsync();
+        Assert.Contains("Duplicate record conflict.", body);
+    }
+
+    [Fact]
+    public async Task GlobalExceptionHandler_DirectDeadlockSqlException1205_Returns409ProblemDetails()
+    {
+        var handler = new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance);
+        var context = new DefaultHttpContext();
+        using var responseBody = new MemoryStream();
+        context.Response.Body = responseBody;
+
+        SqlException sqlException = CreateSqlException(1205);
+
+        bool handled = await handler.TryHandleAsync(context, sqlException, CancellationToken.None);
+
+        Assert.True(handled);
+        Assert.Equal(StatusCodes.Status409Conflict, context.Response.StatusCode);
+        Assert.StartsWith("application/problem+json", context.Response.ContentType);
+        responseBody.Position = 0;
+        using var reader = new StreamReader(responseBody);
+        string body = await reader.ReadToEndAsync();
+        Assert.Contains("Concurrent modification conflict. Please retry.", body);
+    }
+
     private static SqlException CreateSqlException(int errorNumber)
     {
         object? errorCollection = Activator.CreateInstance(typeof(SqlErrorCollection), nonPublic: true);

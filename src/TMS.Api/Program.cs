@@ -12,6 +12,9 @@ using TMS.Api.Common.Data.Entities;
 using TMS.Api.Common.Email;
 using TMS.Api.Common.Errors;
 using TMS.Api.Features.Auth;
+using TMS.Api.Features.SuperAdmin;
+using TMS.Api.Features.Teams;
+using TMS.Api.Features.Users;
 using SecurityStampValidator = TMS.Api.Common.Auth.SecurityStampValidator;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
@@ -30,7 +33,7 @@ builder.Services.AddControllersWithViews(options =>
 })
 .AddJsonOptions(options =>
 {
-    options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(null, allowIntegerValues: false));
 });
 
 builder.Services.AddSignalR()
@@ -66,6 +69,17 @@ builder.Services.AddScoped<ChangePasswordHandler>();
 builder.Services.AddScoped<ForgotPasswordHandler>();
 builder.Services.AddScoped<VerifyResetOtpHandler>();
 builder.Services.AddScoped<ResetPasswordHandler>();
+builder.Services.AddScoped<GetAdminsHandler>();
+builder.Services.AddScoped<CreateAdminHandler>();
+builder.Services.AddScoped<ReassignOrphanedTeamHandler>();
+builder.Services.AddScoped<GetUsersHandler>();
+builder.Services.AddScoped<CreateUserHandler>();
+builder.Services.AddScoped<AdminResetPasswordHandler>();
+builder.Services.AddScoped<GetTeamsHandler>();
+builder.Services.AddScoped<CreateTeamHandler>();
+builder.Services.AddScoped<GetTeamMembersHandler>();
+builder.Services.AddScoped<UpsertTeamMemberHandler>();
+builder.Services.AddScoped<RemoveTeamMemberHandler>();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
@@ -180,6 +194,18 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
             await JsonSerializer.SerializeAsync(context.Response.Body, problem);
         };
     });
+
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(Policies.SuperAdminOnly, policy =>
+    {
+        policy.RequireRole(nameof(SystemRole.SuperAdmin));
+    });
+    options.AddPolicy(Policies.AdminOrSuperAdmin, policy =>
+    {
+        policy.RequireRole(nameof(SystemRole.Admin), nameof(SystemRole.SuperAdmin));
+    });
+});
 
 builder.Services.AddAntiforgery(options =>
 {

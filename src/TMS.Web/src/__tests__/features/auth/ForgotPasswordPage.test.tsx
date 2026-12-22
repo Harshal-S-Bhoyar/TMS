@@ -33,7 +33,9 @@ function renderForgot(seedForcedUser = false) {
       email: "u@example.com",
       role: "Admin",
       adminId: null,
-      mustChangePassword: true
+      mustChangePassword: true,
+      isTeamLead: false,
+      defaultRoute: "/admin"
     });
   }
 

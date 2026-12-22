@@ -1,0 +1,88 @@
+import { Badge } from "../../components/ui/badge";
+import { Button } from "../../components/ui/button";
+import type { TeamDto } from "../../types/api";
+
+export interface TeamsPanelProps {
+  teams: TeamDto[];
+  isPending: boolean;
+  isError: boolean;
+  selectedTeamId: string | null;
+  onSelectTeam: (teamId: string) => void;
+  onRetry: () => void;
+  onCreateClick: () => void;
+}
+
+export function TeamsPanel({
+  teams,
+  isPending,
+  isError,
+  selectedTeamId,
+  onSelectTeam,
+  onRetry,
+  onCreateClick
+}: TeamsPanelProps) {
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-base font-medium text-[var(--md-sys-color-on-surface)]">Teams</h2>
+        <Button size="sm" onClick={onCreateClick}>
+          Create team
+        </Button>
+      </div>
+
+      {isPending && (
+        <p className="py-4 text-sm text-[var(--md-sys-color-on-surface-variant)]">Loading teams...</p>
+      )}
+
+      {isError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 rounded-lg bg-[var(--md-sys-color-error-container)] px-3 py-2 text-sm text-[var(--md-sys-color-on-error-container)]"
+        >
+          <span>Could not load teams.</span>
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            Retry
+          </Button>
+        </div>
+      )}
+
+      {!isPending && !isError && teams.length === 0 && (
+        <p className="py-4 text-sm text-[var(--md-sys-color-on-surface-variant)]">
+          No teams found. Create a team to start adding members.
+        </p>
+      )}
+
+      {!isPending && !isError && teams.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {teams.map((team) => {
+            const isSelected = team.id === selectedTeamId;
+            return (
+              <li key={team.id}>
+                <button
+                  type="button"
+                  onClick={() => onSelectTeam(team.id)}
+                  className={[
+                    "flex w-full flex-col gap-1 rounded-xl border p-3 text-left cursor-pointer",
+                    isSelected
+                      ? "border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]"
+                      : "border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-low)]"
+                  ].join(" ")}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-medium">{team.name}</span>
+                    <Badge variant={isSelected ? "primary" : "neutral"} className="tabular-nums">
+                      {team.memberCount}
+                    </Badge>
+                  </div>
+                  <p className="truncate text-xs opacity-80">
+                    Lead: {team.leadEmail ?? "Unassigned"}
+                  </p>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}

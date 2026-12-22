@@ -1,0 +1,109 @@
+using Microsoft.EntityFrameworkCore;
+using TMS.Api.Common.Auth;
+using TMS.Api.Common.Data;
+using TMS.Api.Common.Data.Entities;
+using TMS.Api.Common.Errors;
+using TMS.Api.DTOs.Teams;
+
+namespace TMS.Api.Features.Teams;
+
+public sealed class CreateTeamHandler
+{
+    private readonly AppDbContext _db;
+    private readonly ICurrentUser _currentUser;
+    private readonly ILogger<CreateTeamHandler> _logger;
+
+    public CreateTeamHandler(
+        AppDbContext db,
+        ICurrentUser currentUser,
+        ILogger<CreateTeamHandler> logger)
+    {
+        _db = db;
+        _currentUser = currentUser;
+        _logger = logger;
+    }
+
+    public async Task<Result<TeamDto>> HandleAsync(CreateTeamRequest request, CancellationToken ct)
+    {
+        if (!_currentUser.UserId.HasValue || !_currentUser.Role.HasValue)
+        {
+            return Result<TeamDto>.Fail(StatusCodes.Status401Unauthorized, "Authentication required.");
+        }
+
+        string trimmedName = request.Name.Trim();
+        if (string.IsNullOrWhiteSpace(trimmedName))
+        {
+            return Result<TeamDto>.Fail(StatusCodes.Status400BadRequest, "Team name is required.");
+        }
+
+        Guid targetAdminId;
+        if (_currentUser.Role == SystemRole.SuperAdmin)
+        {
+            if (!request.AdminId.HasValue || request.AdminId.Value == Guid.Empty)
+            {
+                return Result<TeamDto>.Fail(StatusCodes.Status400BadRequest, "Target Admin ID is required.");
+            }
+
+            targetAdminId = request.AdminId.Value;
+        }
+        else
+        {
+            if (!_currentUser.AdminId.HasValue)
+            {
+                return Result<TeamDto>.Fail(StatusCodes.Status401Unauthorized, "Authentication required.");
+            }
+
+            // Admin callers ignore request.AdminId and stamp their own scope
+            targetAdminId = _currentUser.AdminId.Value;
+        }
+
+        User? targetAdmin = await _db.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == targetAdminId, ct);
+
+        if (targetAdmin == null || !targetAdmin.IsActive || targetAdmin.Role != SystemRole.Admin)
+        {
+            return Result<TeamDto>.Fail(
+                StatusCodes.Status422UnprocessableEntity,
+                "Target Admin must be an active Admin account.");
+        }
+
+        // SQL Server CI collation enforces case-insensitive uniqueness under targetAdminId
+        bool duplicateExists = await _db.Teams
+            .AsNoTracking()
+            .AnyAsync(t => t.AdminId == targetAdminId && t.Name == trimmedName, ct);
+
+        if (duplicateExists)
+        {
+            return Result<TeamDto>.Fail(
+                StatusCodes.Status409Conflict,
+                "A team with this name already exists for this Admin.");
+        }
+
+        var team = new Team
+        {
+            Id = Guid.CreateVersion7(),
+            Name = trimmedName,
+            AdminId = targetAdminId,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+
+        _db.Teams.Add(team);
+        await _db.SaveChangesAsync(ct);
+
+        _logger.LogInformation("Team {TeamId} created under Admin {AdminId}", team.Id, targetAdminId);
+
+        var dto = new TeamDto
+        {
+            Id = team.Id,
+            Name = team.Name,
+            AdminId = team.AdminId,
+            AdminEmail = targetAdmin.Email,
+            LeadUserId = null,
+            LeadEmail = null,
+            MemberCount = 0,
+            CreatedAt = team.CreatedAt
+        };
+        return Result<TeamDto>.Ok(dto);
+    }
+}

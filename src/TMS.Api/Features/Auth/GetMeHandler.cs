@@ -25,23 +25,36 @@ public sealed class GetMeHandler
             return Result<UserDto>.Fail(StatusCodes.Status401Unauthorized, "Authentication required.");
         }
 
-        UserDto? user = await _db.Users
+        var row = await _db.Users
             .AsNoTracking()
             .Where(u => u.Id == userId && u.IsActive)
-            .Select(u => new UserDto
+            .Select(u => new
             {
-                Id = u.Id,
-                Email = u.Email,
-                Role = u.Role,
-                AdminId = u.AdminId,
-                MustChangePassword = state.MustChangePassword
+                u.Id,
+                u.Email,
+                u.Role,
+                u.AdminId
             })
             .FirstOrDefaultAsync(ct);
 
-        if (user == null)
+        if (row == null)
         {
             return Result<UserDto>.Fail(StatusCodes.Status401Unauthorized, "Authentication required.");
         }
+
+        bool isTeamLead = await UserRouteHelper.IsTeamLeadAsync(_db, row.Id, row.Role, ct);
+        string defaultRoute = UserRouteHelper.ResolveDefaultRoute(row.Role, isTeamLead);
+
+        var user = new UserDto
+        {
+            Id = row.Id,
+            Email = row.Email,
+            Role = row.Role,
+            AdminId = row.AdminId,
+            MustChangePassword = state.MustChangePassword,
+            IsTeamLead = isTeamLead,
+            DefaultRoute = defaultRoute
+        };
 
         return Result<UserDto>.Ok(user);
     }

@@ -18,7 +18,7 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-describe("HomeShell Sign Out", () => {
+describe("DashboardLayout Sign Out", () => {
   it("calls logout, refreshes CSRF, clears cached user, and routes to /login", async () => {
     let csrfCalls = 0;
     let logoutCalled = false;
@@ -34,9 +34,12 @@ describe("HomeShell Sign Out", () => {
           email: "owner@example.com",
           role: "SuperAdmin",
           adminId: null,
-          mustChangePassword: false
+          mustChangePassword: false,
+          isTeamLead: false,
+          defaultRoute: "/super-admin"
         })
       ),
+      http.get(`${API_URL}/api/super-admin/admins`, () => HttpResponse.json([])),
       http.post(`${API_URL}/api/auth/logout`, () => {
         logoutCalled = true;
         return new HttpResponse(null, { status: 204 });
@@ -61,7 +64,7 @@ describe("HomeShell Sign Out", () => {
     expect(queryClient.getQueryData(["currentUser"])).toBeNull();
   });
 
-  it("stays on / and shows inline alert when logout fails", async () => {
+  it("stays on /super-admin and shows inline alert when logout fails", async () => {
     server.use(
       http.get(`${API_URL}/api/auth/antiforgery`, () => HttpResponse.json({ token: "csrf-1" })),
       http.get(`${API_URL}/api/auth/me`, () =>
@@ -70,9 +73,12 @@ describe("HomeShell Sign Out", () => {
           email: "owner@example.com",
           role: "SuperAdmin",
           adminId: null,
-          mustChangePassword: false
+          mustChangePassword: false,
+          isTeamLead: false,
+          defaultRoute: "/super-admin"
         })
       ),
+      http.get(`${API_URL}/api/super-admin/admins`, () => HttpResponse.json([])),
       http.post(`${API_URL}/api/auth/logout`, () =>
         HttpResponse.json({ status: 500, title: "Server error" }, { status: 500 })
       )
@@ -93,6 +99,6 @@ describe("HomeShell Sign Out", () => {
     await waitFor(() =>
       expect(screen.getByText("Could not sign out. Please try again.")).toBeInTheDocument()
     );
-    expect(screen.getByText("Workspace Ready")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Admin accounts" })).toBeInTheDocument();
   });
 });

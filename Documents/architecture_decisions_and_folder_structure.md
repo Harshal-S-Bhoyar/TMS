@@ -99,7 +99,7 @@ Each feature area has a thin `[ApiController]` (`ControllerBase`) that handles H
 src/TMS.Api/
 ├── Program.cs
 ├── Common/
-│   ├── Auth/          # ICurrentUser.cs, CurrentUser.cs, AuthClaims.cs, PasswordRules.cs, AllowDuringPasswordChangeAttribute.cs, SecurityStampValidator.cs, Policies.cs, ValidAssigneePool.cs, MustChangePasswordFilter.cs
+│   ├── Auth/          # ICurrentUser.cs, CurrentUser.cs, AuthClaims.cs, UserRouteHelper.cs, PasswordRules.cs, AllowDuringPasswordChangeAttribute.cs, SecurityStampValidator.cs, Policies.cs, ValidAssigneePool.cs, MustChangePasswordFilter.cs
 │   ├── Email/         # IEmailSender.cs, BrevoEmailSender.cs
 │   ├── Data/          # AppDbContext.cs, DesignTimeDbContextFactory.cs, SuperAdminSeeder.cs, Entities/ (Enums.cs, User.cs, PasswordResetOtp.cs, Team.cs, TeamMembership.cs, TaskItem.cs), Migrations/
 │   ├── Realtime/      # TaskHub.cs, ConnectionTracker.cs
@@ -113,8 +113,8 @@ src/TMS.Api/
 └── Features/          # Thin [ApiController] + VSA *Handler.cs files
     ├── Auth/          # AuthController.cs + LoginHandler.cs, GetMeHandler.cs, ChangePasswordHandler.cs, ForgotPasswordHandler.cs, VerifyResetOtpHandler.cs, ResetPasswordHandler.cs (logout inline SignOutAsync)
     ├── SuperAdmin/    # SuperAdminController.cs + GetAdminsHandler.cs, CreateAdminHandler.cs, DeactivateAdminHandler.cs, ReassignOrphanedTeamHandler.cs
-    ├── Users/         # UsersController.cs + GetUsersHandler.cs, CreateUserHandler.cs, DeactivateUserHandler.cs, ResetPasswordHandler.cs
-    ├── Teams/         # TeamsController.cs + GetTeamsHandler.cs, CreateTeamHandler.cs, UpsertTeamMemberHandler.cs, RemoveTeamMemberHandler.cs
+    ├── Users/         # UsersController.cs + GetUsersHandler.cs, CreateUserHandler.cs, DeactivateUserHandler.cs, AdminResetPasswordHandler.cs
+    ├── Teams/         # TeamsController.cs + GetTeamsHandler.cs, CreateTeamHandler.cs, GetTeamMembersHandler.cs, UpsertTeamMemberHandler.cs, RemoveTeamMemberHandler.cs
     └── Tasks/         # TasksController.cs + GetTeamTasksHandler.cs, CreateTaskHandler.cs, UpdateTaskHandler.cs, UpdateTaskStatusHandler.cs,
                        # DeleteTaskHandler.cs, GetTaskTrashHandler.cs, RestoreTaskHandler.cs
 ```
@@ -125,8 +125,9 @@ src/TMS.Api/
 src/TMS.Web/src/
 ├── main.tsx, App.tsx
 ├── types/api.ts
-├── lib/               # apiClient.ts, signalr.ts
-├── components/ui/     # shadcn/ui primitives
+├── lib/               # apiClient.ts, generatePassword.ts, signalr.ts
+├── components/        # DashboardLayout.tsx, CredentialsCard.tsx, TempPasswordField.tsx, ResetPasswordModal.tsx
+├── components/ui/     # shadcn/ui primitives (button, badge, dialog, input, select, table)
 └── features/
     ├── auth/          # LoginPage.tsx, ForgotPasswordPage.tsx, ChangePasswordPage.tsx, AuthGuard.tsx, useCurrentUser.ts
     ├── super-admin/   # AdminManagementPage.tsx, ReassignTeamModal.tsx
@@ -159,9 +160,9 @@ builder.Services.AddSignalR()
 
 ### 5.3 Auth Endpoints (`AuthController`)
 - `GET /api/auth/antiforgery` *(Anonymous, `Cache-Control: no-store`)* → `200 { "token": "..." }` *(returns `tokens.RequestToken`)*
-- `POST /api/auth/login` *(Anonymous)* → `200 { "id", "email", "role": "SuperAdmin" | "Admin" | "Standard", "adminId", "mustChangePassword" }`
+- `POST /api/auth/login` *(Anonymous)* → `200 { "id", "email", "role": "SuperAdmin" | "Admin" | "Standard", "adminId", "mustChangePassword", "isTeamLead", "defaultRoute" }`
 - `POST /api/auth/logout` *(Authenticated)* → `204`
-- `GET /api/auth/me` *(Authenticated)* → `200 { "id", "email", "role", "adminId", "mustChangePassword" }`
+- `GET /api/auth/me` *(Authenticated)* → `200 { "id", "email", "role", "adminId", "mustChangePassword", "isTeamLead", "defaultRoute" }`
 - `POST /api/auth/change-password` *(Authenticated)* → Request: `{ "currentPassword", "newPassword" }` → `204` *(rotates `SecurityStamp` and re-issues auth cookie via `SignInAsync`)*
 - `POST /api/auth/forgot-password` *(Anonymous, CSRF + rate limit)* → Request: `{ "email" }` → `200 { "message": "If an account exists for that email, a verification code has been sent." }` *(sends 6-digit OTP via Brevo for active users only)*
 - `POST /api/auth/verify-reset-otp` *(Anonymous, CSRF + rate limit)* → Request: `{ "email", "otp" }` → `200 { "resetToken": "..." }` *(or `400`; invalidates after 5 failed attempts)*
@@ -180,6 +181,7 @@ builder.Services.AddSignalR()
 - `POST /api/users/{userId}/reset-password` *(AdminOrSuperAdmin)* → Request: `{ "newPassword" }` → `204` *(sets `MustChangePassword = true`)*
 - `GET /api/teams` *(Authenticated)* → `200`
 - `POST /api/teams` *(AdminOrSuperAdmin)* → Request: `{ "name", "adminId?" }` → `201`
+- `GET /api/teams/{teamId}/members` *(AdminOrSuperAdmin)* → `200 [TeamMemberDto]` *(ordered `TeamLead` first, then `Email`)*
 - `PUT /api/teams/{teamId}/members/{userId}` *(AdminOrSuperAdmin)* → Request: `{ "role": "Member" | "TeamLead" }` → `200`
 - `DELETE /api/teams/{teamId}/members/{userId}` *(AdminOrSuperAdmin)* → `204` *(deletes membership + unassigns user's open tasks in `{teamId}` + broadcasts `TaskUpdated`)*
 
