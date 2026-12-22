@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TMS brand kit</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#FAF9FC;color:#1A1C1E;font:400 14px/20px Inter,Roboto,system-ui,sans-serif}
+h1,h2,h3,.sg{font-family:'Space Grotesk',system-ui,sans-serif;font-weight:500;margin:0}
+.pg{max-width:1180px;margin:0 auto;padding:56px 56px 72px;border-bottom:1px solid #E3E2E5}
+.pg>h1{font-size:44px;line-height:52px}
+.lead{max-width:700px;color:#42474E;font-size:16px;line-height:24px;margin:8px 0 28px}
+h2{font-size:22px;line-height:28px;margin:32px 0 12px}
+.mi{font-family:'Material Symbols Rounded';font-weight:400;font-style:normal;font-size:20px;line-height:1;display:inline-block;white-space:nowrap;font-feature-settings:'liga';vertical-align:middle}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:20px}
+.card{background:#F4F3F6;border-radius:24px;padding:24px}
+.card h3{font-size:22px;line-height:28px}.card>p{margin:4px 0 16px;color:#42474E}
+.sm{font-size:12px;line-height:16px;color:#42474E}
+.cap{font-size:12px;line-height:16px;color:#42474E;margin-top:6px}
+.mk{background:var(--bg);display:grid;place-items:center;width:var(--s);height:var(--s);border-radius:var(--r);flex:none}
+.mk svg{width:84%}
+.nt{--to:0}
+.wm{font:500 52px/1 'Space Grotesk',sans-serif;letter-spacing:-1px}
+.hero{position:relative;overflow:hidden;background:#5044DF;border-radius:40px;height:340px;color:#fff;padding:48px}
+.hero .wm{font-size:150px;position:absolute;left:50px;top:96px}
+.hero p{position:absolute;left:52px;top:252px;margin:0;font-size:22px;color:#E3DFFF}
+.bars{position:absolute;left:46%;right:0;top:76px}
+.bars div{height:14px;border-radius:7px 0 0 7px;background:#6A61FA;margin-bottom:17px}
+.bars i{display:block;height:100%;border-radius:7px}
+.lk{border-radius:28px;height:150px;display:flex;align-items:center;justify-content:center;gap:14px}
+.lk .wm{font-size:44px}
+.spec{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px;border-top:1px solid #C2C7CF;margin-top:40px;padding-top:20px}
+.spec b{display:block;font-weight:400;color:#42474E;font-size:12px}.spec span{font-size:16px;line-height:24px}
+.sw{border-radius:8px;padding:6px 8px;font-size:11px;line-height:14px;min-height:52px;display:flex;flex-direction:column;justify-content:space-between}
+.tr{display:grid;grid-template-columns:150px repeat(13,1fr);gap:6px;margin-bottom:6px;align-items:center}
+.tr b{font:500 15px/20px 'Space Grotesk';display:block}
+.th{border-radius:24px;padding:24px;border:1px solid #C2C7CF;background:#FAF9FC;color:#1A1C1E}
+.th.dk{background:#121316;color:#E3E2E5;border-color:#121316}
+.th h3{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:16px}.th h3 span{font:400 12px Inter}
+.rg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.rg div{border-radius:10px;padding:8px;font-size:11px;line-height:14px;min-height:62px;display:flex;flex-direction:column;justify-content:space-between}
+.rg b{font-weight:600;font-size:12px;line-height:14px}
+.th hr{border:0;border-top:1px solid #C2C7CF;margin:20px 0 14px}.th.dk hr{border-color:#42474E}
+.th h4{font:500 13px Inter;margin:12px 0 8px}
+.chip{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-radius:8px;font:500 12px/16px Inter;letter-spacing:.5px;margin:0 6px 6px 0}
+.chip i{width:8px;height:8px;border-radius:50%}.chip .mi{font-size:16px}
+.av{width:32px;height:32px;border-radius:50%;display:inline-grid;place-items:center;font:500 11px Inter;margin-right:-8px}
+.tt{width:100%;border-collapse:collapse;border:1px solid #C2C7CF}
+.tt th{text-align:left;font:500 12px Inter;padding:12px 14px;background:#F4F3F6}
+.tt td{padding:12px 14px;border-top:1px solid #DEE3EB;font-size:12px;line-height:16px;vertical-align:middle}
+.fc{display:flex;gap:24px;align-items:center}.fc .aa{font-size:80px;line-height:1}
+.btn{height:44px;padding:0 24px;border-radius:999px;display:inline-flex;align-items:center;gap:8px;font:500 14px Inter;border:0;letter-spacing:.1px;cursor:pointer;color:#fff;background:#5044DF}
+.btn.t{background:#E3DFFF;color:#110068}.btn.o{background:none;border:1px solid #72777F;color:#5044DF}.btn.x{background:none;color:#5044DF;padding:0 12px}
+.fab{height:56px;border-radius:16px;background:#E3DFFF;color:#110068;box-shadow:0 1px 3px rgba(0,0,0,.3),0 4px 8px 3px rgba(0,0,0,.15)}
+.seg{display:inline-flex;border:1px solid #72777F;border-radius:999px;overflow:hidden}
+.seg span{padding:0 16px;height:40px;display:flex;align-items:center;gap:6px;font:500 14px Inter;border-left:1px solid #72777F}.seg span:first-child{border:0}.seg .on{background:#E3DFFD}
+.bar{display:flex;align-items:center;gap:12px;margin:8px 0}.bar u{flex:1;height:4px;border-radius:2px;background:#E3DFFF;text-decoration:none}.bar u i{display:block;height:100%;background:#5044DF;border-radius:2px}.bar span{width:36px;text-align:right;font-size:12px}
+.cb{width:18px;height:18px;border-radius:2px;border:2px solid #42474E;display:inline-grid;place-items:center;color:#fff;font-size:14px}.cb.on{background:#5044DF;border-color:#5044DF}
+.tf{display:block;position:relative;margin-top:14px}.tf span{position:absolute;left:12px;top:-8px;background:#F4F3F6;padding:0 4px;font-size:12px;color:#42474E}
+.tf input{width:100%;height:44px;border:1px solid #72777F;border-radius:4px;padding:0 16px;font:400 14px Inter;background:none;color:#1A1C1E}
+.tf.f input{border:2px solid #5044DF}.tf.f span{color:#5044DF}.tf.e input{border:2px solid #BA1A1A}.tf.e span{color:#BA1A1A}
+.nav{background:#FAF9FC;border-radius:16px;padding:8px}.nav div{height:44px;border-radius:12px;display:flex;align-items:center;gap:12px;padding:0 12px;font:500 14px Inter}
+.tc{background:#fff;border-radius:12px;padding:16px;box-shadow:0 1px 2px rgba(0,0,0,.3),0 1px 3px 1px rgba(0,0,0,.15)}
+.ic{background:#FAF9FC;border-radius:12px;height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px}
+.code{background:#1A1C1E;color:#E3E2E5;border-radius:16px;padding:20px 24px;height:560px;overflow:auto;font:12.5px/20px ui-monospace,Menlo,Consolas,monospace;white-space:pre}
+.code i{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid #5D5E61;margin-right:12px;vertical-align:-1px}
+.tg{display:inline-flex;border:1px solid #72777F;border-radius:999px;overflow:hidden;margin:0 12px 20px 0}.tg button{border:0;border-left:1px solid #72777F;background:none;padding:0 20px;height:44px;font:500 14px Inter;cursor:pointer}.tg button:first-child{border:0}.tg .on{background:#E3DFFD}
+.pg1{max-width:1280px;margin:0 auto;background:#FAF9FC;padding:56px 64px;display:flex;flex-direction:column;gap:32px;border-bottom:1px solid #E3E2E5;container:pg/inline-size}
+.r1{display:flex;justify-content:space-between;align-items:center;font:500 13px/20px Inter,sans-serif;color:#42474E}
+.hero1{position:relative;height:clamp(220px,33cqw,380px);flex:none;border-radius:clamp(20px,2.4cqw,28px);background:#5044DF;overflow:hidden;display:flex;align-items:center;padding:0 clamp(24px,4.9cqw,56px)}
+.hl{position:relative;display:flex;flex-direction:column;gap:12px}
+.hero1 h1{margin:0;font:600 clamp(72px,14.6cqw,168px)/1 'Space Grotesk',system-ui,sans-serif;letter-spacing:-.03em;color:#fff}
+.hero1 p{margin:0;font-size:clamp(15px,1.9cqw,22px);line-height:1.4;color:#E3DFFF}
+.hb{position:absolute;right:-2%;top:0;bottom:0;width:46%;display:flex;flex-direction:column;justify-content:center;gap:clamp(8px,1.4cqw,16px)}
+.hb div{height:clamp(8px,1.4cqw,16px);border-radius:999px;background:#6A61FA}.hb i{display:block;height:100%;border-radius:999px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.lk1{height:168px;border-radius:20px;display:flex;align-items:center;justify-content:center;gap:14px}
+.lk1 b{font:600 44px/1 'Space Grotesk',system-ui,sans-serif;letter-spacing:-.02em}
+.cap1{font-size:13px;line-height:20px;color:#42474E;margin-top:12px}.cap1 strong{font-weight:600;color:#1A1C1E}
+.g2c{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.c1{border-radius:20px;background:#F4F3F6;padding:28px;display:flex;flex-direction:column;gap:20px}
+.c1 h2{margin:0;font:500 22px/28px 'Space Grotesk',system-ui,sans-serif;color:#1A1C1E}
+.c1 p{margin:4px 0 0;font-size:13px;line-height:20px;color:#42474E}
+.row1{display:flex;gap:20px;align-items:flex-start}.row1 .al{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px;line-height:16px;color:#42474E}
+.cs{flex:none;width:144px;height:144px;border:1.5px dashed #5044DF;border-radius:12px;display:flex;align-items:center;justify-content:center}
+.sp1{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:24px;border-top:1px solid #C2C7CF;padding-top:24px}
+.sp1 div{display:flex;flex-direction:column;gap:4px}.sp1 span:first-child{font-size:12px;line-height:16px;color:#42474E}.sp1 span+span{font-size:15px;line-height:22px;font-weight:500;color:#1A1C1E}
+@container pg (max-width:760px){
+.hero1{flex-direction:column;align-items:flex-start;justify-content:center;height:auto;min-height:0;padding:36px 24px 32px;gap:28px}
+.hb{position:static;width:100%;gap:10px}
+.g3,.g2c{grid-template-columns:1fr}
+.sp1{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:700px){.pg1{padding:32px 20px}.r1{flex-direction:column;gap:2px}}
+</style>
+</head>
+<body>
+
+<section class="pg1">
+<div class="r1"><span>Brand kit · version 1.0</span><span>Material 3 · light and dark</span></div>
+<div class="hero1"><div class="hl"><h1>TMS</h1><p>Team tasks, on track.</p></div><div class="hb" id="hb" aria-hidden="true"></div></div>
+<div class="g3" id="lock"></div>
+<div class="g2c">
+<div class="c1"><div><h2>Android app icon</h2><p>Adaptive icon with the bars kept inside the safe zone. The last one is the themed monochrome layer.</p></div><div class="row1" id="andr"></div></div>
+<div class="c1"><div><h2>Clear space and minimum size</h2><p>Keep a quarter of the mark's height free on every side. Never go below 24 dp for the mark or 72 dp for the lockup.</p></div>
+<div class="row1" style="gap:28px;align-items:center"><div class="cs" id="csm"></div><div style="display:flex;flex-direction:column;gap:14px"><div class="row1" style="align-items:flex-end;gap:16px" id="mins"></div><p>48, 32 and 24 dp. Below 24 dp, drop the track behind each bar and show the white bars alone.</p></div></div></div>
+</div>
+<div class="sp1"><div><span>Seed color</span><span>#5044DF · primary 40</span></div><div><span>Display type</span><span>Space Grotesk</span></div><div><span>Text type</span><span>Inter</span></div><div><span>Shape</span><span>12 cards · 8 chips · pill buttons</span></div><div><span>Grid and icons</span><span>4 dp · Material Symbols Rounded</span></div></div>
+</section>
+
+<section class="pg"><h1>Color</h1>
+<p class="lead">One indigo seed, sampled from the progress bars and checkboxes in the reference screen and expanded into Material 3 tonal palettes. Teal and red come from its Normal and Urgent priority flags.</p>
+<h2>Core colors</h2><div class="g2" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))" id="core"></div>
+<h2 style="margin-top:44px">Tonal palettes</h2><div id="tonal"></div>
+<h2 style="margin-top:44px">Status palettes</h2><p class="sm" style="font-size:14px;margin:-8px 0 12px">Custom colors for task status. To do uses Neutral variant, Blocked uses Error.</p><div id="stat"></div>
+</section>
+
+<section class="pg"><h1>Color roles</h1>
+<p class="lead">Screens use roles, never raw hex. Light theme takes tone 40 for key colors and 90 for containers; dark theme takes 80 and 30. Background equals surface, scrim and shadow are #000000.</p>
+<div class="g2" id="roles"></div></section>
+
+<section class="pg"><h1>Typography</h1>
+<p class="lead">Space Grotesk gives headings their character. Inter carries every label, row and paragraph. Sizes follow the Material 3 type scale in sp, so they drop straight into a Compose Typography or a CSS scale.</p>
+<div class="g2">
+<div class="card fc"><div class="aa sg" style="color:#5044DF">Aa</div><div><h3 style="font-size:18px">Space Grotesk</h3><p class="sm" style="margin:4px 0 10px">Display, headline and Title large. Weights 500 and 600. Fallback: system sans.</p><div class="sg" style="font-size:14px;line-height:18px">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>0123456789</div></div></div>
+<div class="card fc"><div class="aa" style="color:#00696F;font-weight:500">Aa</div><div><h3 style="font-size:18px;font-family:Inter">Inter</h3><p class="sm" style="margin:4px 0 10px">Title medium and below: labels, tables, body. Weights 400, 500 and 600. Fallback: Roboto. Tabular numbers on for dates and progress.</p><div style="font-size:14px;line-height:18px">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br>abcdefghijklmnopqrstuvwxyz<br>0123456789</div></div></div></div>
+<h2 style="margin-top:36px">Type scale</h2>
+<div style="overflow-x:auto"><table class="tt"><thead><tr><th>Style</th><th>Sample</th><th>Spec, px or sp</th><th>Used for</th></tr></thead><tbody id="typ"></tbody></table></div></section>
+
+<section class="pg"><h1>Shape, elevation and state</h1>
+<p class="lead">Rounded but not bubbly: pills only where something is pressed, 12 dp on containers, 8 dp on labels. Depth comes from surface tone first and shadow second.</p>
+<h2>Shape scale</h2><div class="g2" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))" id="shape"></div>
+<h2 style="margin-top:40px">Elevation</h2><div class="g2" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))" id="elev"></div>
+<div class="g2" style="margin-top:36px">
+<div class="card"><h3>State layers</h3><p>A translucent layer of the content color sits on the container: 8% hover, 10% focus and pressed, 16% dragged.</p>
+<div class="sm" style="font-weight:600;color:#1A1C1E;margin-bottom:8px">Filled button</div><div class="row" id="sb" style="gap:10px;align-items:flex-start"></div>
+<div class="sm" style="font-weight:600;color:#1A1C1E;margin:18px 0 8px">List row</div><div class="row" id="sr" style="gap:10px;align-items:flex-start"></div></div>
+<div class="card"><h3>Spacing</h3><p>4 dp base. Table rows are 44 dp tall, and no touch target drops below 44.</p><div id="spc"></div></div></div></section>
+
+<section class="pg"><h1>Components</h1>
+<p class="lead">The parts the task screens are built from, in the light theme. Buttons and fields are 44 dp tall (Material uses 40) so they work as web touch targets.</p>
+<div class="g2">
+<div class="card"><h3>Buttons</h3><p>One filled button per view. Everything else steps down in emphasis.</p>
+<div class="row" style="align-items:flex-start;gap:16px"><div><button class="btn"><i class="mi">add</i>Add task</button><div class="cap">Filled</div></div><div><button class="btn t">Invite</button><div class="cap">Tonal</div></div><div><button class="btn o"><i class="mi">filter_list</i>Filter</button><div class="cap">Outlined</div></div><div><button class="btn x">Cancel</button><div class="cap">Text</div></div></div>
+<div class="row" style="align-items:flex-start;gap:24px;margin-top:20px"><div><button class="btn fab"><i class="mi">add</i>New task</button><div class="cap">Extended FAB</div></div><div><button class="btn x" aria-label="More" style="color:#1A1C1E"><i class="mi">more_horiz</i></button><div class="cap">Icon button</div></div></div></div>
+<div class="card"><h3>View switcher and search</h3><p>A segmented button swaps how the same tasks are shown.</p>
+<div class="seg"><span>List</span><span>Timeline</span><span>Calendar</span><span class="on"><i class="mi" style="font-size:18px">check</i>Board</span></div><div class="cap">Segmented button, Board selected</div>
+<div class="row" style="margin-top:20px;background:#E8E8EB;border-radius:999px;height:44px;padding:0 16px;width:240px;gap:10px"><i class="mi">search</i>Search tasks</div><div class="cap">Search bar</div></div>
+<div class="card"><h3>Status and priority</h3><p>Status is a filled container with a dot. Priority is a flag: filled for Urgent, outlined for the rest.</p>
+<div class="sm" style="font-weight:600;color:#1A1C1E">Group header</div><div style="margin:8px 0 14px" class="row"><span class="chip" style="background:#FFDEA3;color:#402D00;height:36px;border-radius:12px;font-size:13px"><i style="background:#BA8800"></i>In progress</span><span class="av" style="background:#E3E2E5;margin:0;font-size:12px">2</span></div>
+<div class="sm" style="font-weight:600;color:#1A1C1E;margin-bottom:8px">Status chips</div><div id="c-st"></div>
+<div class="sm" style="font-weight:600;color:#1A1C1E;margin:8px 0">Priority chips</div><div id="c-pr"></div></div>
+<div class="card"><h3>Progress, people and selection</h3><p>Progress is always paired with its number. Avatars carry initials, never photos.</p>
+<div class="sm" style="font-weight:600;color:#1A1C1E">Linear progress</div>
+<div class="g2" style="grid-template-columns:1fr 1fr;gap:20px"><div><div class="bar"><u><i style="width:0"></i></u><span>0%</span></div><div class="bar"><u><i style="width:85%"></i></u><span>85%</span></div></div><div><div class="bar"><u><i style="width:34%"></i></u><span>34%</span></div><div class="bar"><u><i style="width:100%"></i></u><span>100%</span></div></div></div>
+<div class="sm" style="font-weight:600;color:#1A1C1E;margin:16px 0 8px">Avatar group</div><div class="row" style="gap:0"><span class="av" style="background:#FFB4AB">AM</span><span class="av" style="background:#F6BE41">HG</span><span class="av" style="background:#73D5DE">TB</span><span class="av" style="background:#E3E2E5">+2</span></div>
+<div class="sm" style="font-weight:600;color:#1A1C1E;margin:16px 0 8px">Checkbox</div><div class="row"><span class="cb"></span><span class="cb on">✓</span><span class="cb on">−</span><span class="sm">Empty, checked, partly done</span></div></div>
+<div class="card"><h3>Text fields</h3><p>Outlined, 4 dp corners. The outline thickens and takes the state color.</p>
+<label class="tf f"><span>Task title</span><input value="Password reset"></label><div class="cap">Focused</div>
+<label class="tf e"><span>Assignee</span><input placeholder="Choose a teammate"></label><div class="cap" style="color:#BA1A1A">Pick someone from this team before saving.</div></div>
+<div class="card"><h3>Navigation</h3><p>Sidebar rows: default, selected and hover. Selection uses the secondary container.</p>
+<div class="nav"><div><span class="av" style="background:#90F2FB;width:28px;height:28px;margin:0;border-radius:8px">O</span><span style="flex:1">Orbit Labs</span><i class="mi">expand_more</i></div><div><i class="mi">dashboard</i>Dashboard</div><div style="background:#E3DFFD"><i class="mi">target</i><span style="flex:1">Assigned to me</span><span class="av" style="background:#5044DF;color:#fff;width:22px;height:22px;margin:0;font-size:11px">5</span></div><div style="background:#E8E8EB"><i class="mi">checklist</i>Created by me</div></div></div>
+<div class="card"><h3>Task card</h3><p>The board card: priority, title, progress, then who and when.</p>
+<div class="tc"><div class="row" style="justify-content:space-between"><span class="chip" style="background:#FFDAD6;color:#93000A;height:26px;margin:0"><i class="mi">flag</i>Urgent</span><i class="mi">more_horiz</i></div>
+<div style="font:500 16px/24px Inter;margin-top:10px">Password reset</div><div class="sm" style="font-size:14px;line-height:20px">Email link flow with a 15 minute expiry.</div>
+<div class="bar"><u><i style="width:34%"></i></u><span>34%</span></div>
+<div class="row sm" style="justify-content:space-between;margin-top:6px"><div class="row" style="gap:14px"><span><i class="mi" style="font-size:16px">calendar_today</i> Dec 23</span><span><i class="mi" style="font-size:16px">subdirectory_arrow_right</i> 1/3</span><span><i class="mi" style="font-size:16px">chat_bubble</i> 4</span></div><div class="row" style="gap:0"><span class="av" style="background:#FFB4AB">AM</span><span class="av" style="background:#73D5DE;margin:0">TB</span></div></div></div></div>
+<div class="card"><h3>Snackbar and dialog</h3><p>Undo goes in a snackbar. Anything that deletes for the whole team gets a dialog.</p>
+<div class="row" style="background:#2F3033;color:#F1F0F3;border-radius:4px;padding:0 16px;height:48px;justify-content:space-between"><span>Moved to In review</span><b style="color:#C4C0FF;font-weight:500">Undo</b></div>
+<div style="background:#E8E8EB;border-radius:28px;padding:24px;margin-top:16px;box-shadow:0 1px 3px rgba(0,0,0,.3),0 4px 8px 3px rgba(0,0,0,.15)"><h3 style="font-size:24px;line-height:32px">Delete this task?</h3><p style="margin:12px 0 20px;color:#42474E">Its 3 subtasks and 4 comments are removed for everyone on the team.</p><div class="row" style="justify-content:flex-end;gap:8px"><button class="btn x">Cancel</button><button class="btn x" style="color:#BA1A1A">Delete</button></div></div></div></div>
+<div class="card" style="margin-top:20px"><h3>Icons</h3><p>Production icons are Material Symbols Rounded at weight 400, grade 0, optical size 24. The strokes below are stand-ins drawn on the same 24 dp grid.</p><div class="g2" style="grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px" id="icons"></div></div>
+</section>
+
+<section class="pg"><h1>Tokens</h1>
+<p class="lead">The color roles and status colors as code. Pick a format and a theme, then copy the block into your project.</p>
+<div class="tg" id="tf"><button class="on" data-v="css">CSS variables</button><button data-v="kt">Jetpack Compose</button></div><div class="tg" id="tt"><button class="on" data-v="l">Light</button><button data-v="d">Dark</button></div>
+<div class="code" id="code"></div>
+<p class="sm" style="font-size:14px;margin-top:16px">Background equals surface. Scrim and shadow are #000000. In Compose, hand the scheme to MaterialTheme and keep the status colors in your own theme object. On the web, set data-theme="dark" on the html element.</p></section>
+
+<script>
+const $=s=>document.querySelector(s),H=(s,h)=>$(s).innerHTML=h,hx=c=>'#'+c;
+const MK=(s,bg,bar,tr)=>`<svg width="${s}" height="${s}" viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="26" fill="${bg}"/><g fill="${tr}"><rect x="20" y="43" width="56" height="10" rx="5"/><rect x="20" y="62" width="56" height="10" rx="5"/></g><g fill="${bar}"><rect x="20" y="24" width="56" height="10" rx="5"/><rect x="20" y="43" width="38" height="10" rx="5"/><rect x="20" y="62" width="19" height="10" rx="5"/></g></svg>`;
+H('#hb',[[100,'#FFFFFF'],[68,'#E3DFFF'],[86,'#FFFFFF'],[34,'#C4C0FF'],[100,'#E3DFFF'],[52,'#FFFFFF'],[20,'#C4C0FF']].map(r=>`<div><i style="width:${r[0]}%;background:${r[1]}"></i></div>`).join(''));
+H('#lock',[['#EEEDF0',MK(56,'#5044DF','#FFFFFF','#8781FF'),'#1A1C1E','Primary.','On light surfaces.'],['#5044DF',MK(56,'#FFFFFF','#5044DF','#C4C0FF'),'#FFFFFF','Reversed.','On the primary color.'],['#121316',MK(56,'#C4C0FF','#2100A4','#A5A1FF'),'#E3E2E5','Dark.','On dark surfaces, in the dark-theme primary.']].map(l=>`<div><div class="lk1" style="background:${l[0]}">${l[1]}<b style="color:${l[2]}">TMS</b></div><div class="cap1"><strong>${l[3]}</strong> ${l[4]}</div></div>`).join(''));
+const AI=(shape,bg,bar,tr,op,l)=>`<div class="al"><svg width="80" height="80" viewBox="0 0 108 108" aria-hidden="true">${shape=='c'?`<circle cx="54" cy="54" r="54" fill="${bg}"/>`:`<rect width="108" height="108" rx="${shape}" fill="${bg}"/>`}<g fill="${tr}" fill-opacity="${op}"><rect x="28" y="49" width="52" height="9" rx="4.5"/><rect x="28" y="66" width="52" height="9" rx="4.5"/></g><g fill="${bar}"><rect x="28" y="32" width="52" height="9" rx="4.5"/><rect x="28" y="49" width="35" height="9" rx="4.5"/><rect x="28" y="66" width="18" height="9" rx="4.5"/></g></svg><span>${l}</span></div>`;
+H('#andr',AI('c','#5044DF','#FFFFFF','#8781FF',1,'Circle')+AI(38,'#5044DF','#FFFFFF','#8781FF',1,'Squircle')+AI(22,'#5044DF','#FFFFFF','#8781FF',1,'Rounded square')+AI('c','#E3DFFF','#110068','#110068',.25,'Themed'));
+H('#csm',MK(96,'#5044DF','#FFFFFF','#8781FF'));
+H('#mins',MK(48,'#5044DF','#FFFFFF','#8781FF')+MK(32,'#5044DF','#FFFFFF','#8781FF')+MK(24,'#5044DF','#FFFFFF','#8781FF'));
+const core=[['5044DF','Primary','Actions, progress bars, checkboxes and the selected view.'],['5E5C74','Secondary','Quiet UI such as the selected sidebar row and segmented buttons.'],['00696F','Tertiary','Teal. The Normal priority flag and positive accents.'],['BA1A1A','Error','Urgent priority, validation errors and destructive actions.'],['5D5E61','Neutral','Cool grey surfaces, text and dividers.']];
+H('#core',core.map(c=>`<div><div style="background:${hx(c[0])};color:#fff;border-radius:20px;height:76px;padding:12px 16px;display:flex;align-items:flex-end;font-weight:600;font-size:12px">${hx(c[0])}</div><div style="font:600 15px Inter;margin-top:12px">${c[1]}</div><div class="sm" style="margin-top:4px">${c[2]}</div></div>`).join(''));
+const T=[0,10,20,30,40,50,60,70,80,90,95,99,100];
+const PAL=[['Primary','Hue 288 · chroma 72','110068 2100A4 3724C8 5044DF 6A61FA 8781FF A5A1FF C4C0FF E3DFFF F2EEFF FFFBFF'],['Secondary','Hue 288 · chroma 18','1A192E 2F2E44 46445C 5E5C74 76748E 908EA8 ABA8C4 C7C3E0 E3DFFD F2EEFF FFFBFF'],['Tertiary','Hue 204 · chroma 40','002022 00363A 004F54 00696F 00848C 349EA7 55BAC2 73D5DE 90F2FB C5FAFF F4FEFF'],['Error','Hue 25 · chroma 84','410002 690005 93000A BA1A1A DE3730 FF5449 FF897D FFB4AB FFDAD6 FFEDEA FFFBFF'],['Neutral','Hue 250 · chroma 3.5','1A1C1E 2F3033 464749 5D5E61 767779 909093 ABABAE C6C6C9 E3E2E5 F1F0F3 FDFCFF'],['Neutral variant','Hue 250 · chroma 8','171C22 2C3137 42474E 5A5F66 72777F 8C9199 A7ABB3 C2C7CF DEE3EB EDF1F9 FCFCFF']];
+const SP=[['Amber · In progress','Hue 84 · chroma 50','261900 402D00 5C4200 7A5900 997000 BA8800 D8A326 F6BE41 FFDEA3 FFEFD6 FFFBFF'],['Orchid · In review','Hue 312 · chroma 42','2C054A 421F60 5A3779 734F92 8D67AD A881C9 C39BE5 DFB7FF F1DAFF FAECFF FFFBFF'],['Green · Done','Hue 148 · chroma 44','002106 00390F 0C521D 2A6B33 448549 5E9F61 78BB79 92D792 ADF3AC C7FFC4 F6FFF0']];
+const pr=p=>{const v=['000000',...p[2].split(' '),'FFFFFF'];return `<div class="tr"><div><b>${p[0]}</b><span class="sm">${p[1]}</span></div>${v.map((h,i)=>`<div class="sw" style="background:#${h};color:${T[i]<=40?'#fff':'#1A1C1E'};${T[i]>=90?'border:1px solid #DEE3EB':''}"><b>${T[i]}</b>#${h}</div>`).join('')}</div>`};
+H('#tonal',PAL.map(pr).join(''));H('#stat',SP.map(pr).join(''));
+const NM='primary onPrimary primaryContainer onPrimaryContainer secondary onSecondary secondaryContainer onSecondaryContainer tertiary onTertiary tertiaryContainer onTertiaryContainer error onError errorContainer onErrorContainer surface onSurface surfaceVariant onSurfaceVariant surfaceContainerLowest surfaceContainerLow surfaceContainer surfaceContainerHigh surfaceContainerHighest surfaceDim surfaceBright inversePrimary outline outlineVariant inverseSurface inverseOnSurface'.split(' ');
+const RL='5044DF.P40 FFFFFF.P100 E3DFFF.P90 110068.P10 5E5C74.S40 FFFFFF.S100 E3DFFD.S90 1A192E.S10 00696F.T40 FFFFFF.T100 90F2FB.T90 002022.T10 BA1A1A.E40 FFFFFF.E100 FFDAD6.E90 410002.E10 FAF9FC.N98 1A1C1E.N10 DEE3EB.NV90 42474E.NV30 FFFFFF.N100 F4F3F6.N96 EEEDF0.N94 E8E8EB.N92 E3E2E5.N90 DADADC.N87 FAF9FC.N98 C4C0FF.P80 72777F.NV50 C2C7CF.NV80 2F3033.N20 F1F0F3.N95'.split(' ');
+const RD='C4C0FF.P80 2100A4.P20 3724C8.P30 E3DFFF.P90 C7C3E0.S80 2F2E44.S20 46445C.S30 E3DFFD.S90 73D5DE.T80 00363A.T20 004F54.T30 90F2FB.T90 FFB4AB.E80 690005.E20 93000A.E30 FFDAD6.E90 121316.N6 E3E2E5.N90 42474E.NV30 C2C7CF.NV80 0D0E10.N4 1A1C1E.N10 1E2022.N12 292A2C.N17 333537.N22 121316.N6 38393C.N24 5044DF.P40 8C9199.NV60 42474E.NV30 E3E2E5.N90 2F3033.N20'.split(' ');
+const CH={l:[['To do','DEE3EB','42474E','72777F'],['In progress','FFDEA3','402D00','BA8800'],['In review','F1DAFF','2C054A','8D67AD'],['Done','ADF3AC','00390F','448549'],['Blocked','FFDAD6','410002','BA1A1A']],d:[['To do','42474E','DEE3EB','A7ABB3'],['In progress','5C4200','FFDEA3','F6BE41'],['In review','5A3779','F1DAFF','C39BE5'],['Done','0C521D','ADF3AC','78BB79'],['Blocked','93000A','FFDAD6','FF897D']]};
+const PR={l:[['FFDAD6','93000A','FFDAD6'],['','00696F','00696F'],['','42474E','C2C7CF']],d:[['93000A','FFDAD6','93000A'],['','73D5DE','73D5DE'],['','C2C7CF','42474E']]};
+const AV={l:['FFB4AB','F6BE41','73D5DE','DFB7FF','92D792','C4C0FF'],d:['8A2511','5C4200','004F54','5A3779','0C521D','3724C8']};
+const stC=k=>CH[k].map(c=>`<span class="chip" style="background:#${c[1]};color:#${c[2]}"><i style="background:#${c[3]}"></i>${c[0]}</span>`).join('');
+const prC=k=>['Urgent','Normal','Low'].map((n,i)=>{const p=PR[k][i];return `<span class="chip" style="background:${p[0]?'#'+p[0]:'transparent'};color:#${p[1]};border:1px solid #${p[2]}"><i class="mi">flag</i>${n}</span>`}).join('');
+H('#c-st',stC('l'));H('#c-pr',prC('l'));
+const tx=h=>{const n=parseInt(h,16);return (0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))>150?'#1A1C1E':'#fff'};
+const th=(k,t,sf,data)=>`<div class="th ${k=='d'?'dk':''}"><h3 style="${k=='d'?'font-family:\'Space Grotesk\'':''}">${t}<span>Surface #${sf}</span></h3><div class="rg">${NM.map((n,i)=>{const [h,tn]=data[i].split('.');return `<div style="background:#${h};color:${tx(h)};${h==(k=='l'?'FAF9FC':'121316')||h=='FFFFFF'?'border:1px solid '+(k=='l'?'#C2C7CF':'#42474E'):''}"><b>${n.replace(/([A-Z])/g,'<wbr>$1')}</b>#${h} · ${tn}</div>`}).join('')}</div><hr><h4>Status</h4>${stC(k)}<h4>Priority</h4>${prC(k)}<h4>Avatars</h4><div class="row" style="gap:0">${['AM','HG','TB','RO','LK','SN'].map((a,i)=>`<span class="av" style="background:#${AV[k][i]};color:${k=='l'?'#1A1C1E':'#E3E2E5'}">${a}</span>`).join('')}</div></div>`;
+H('#roles',th('l','Light theme','FAF9FC',RL)+th('d','Dark theme','121316',RD));
+const SG='Space Grotesk',IN='Inter';
+const TY=[['Display large','Sprint 14',SG,500,57,64,-0.25,'Onboarding, empty states'],['Display medium','On track',SG,500,45,52,0,'Dashboard headline figure'],['Display small','86% done',SG,500,36,44,0,'Stat cards'],['Headline large','Mobile launch',SG,500,32,40,0,'Sign-in and landing pages'],['Headline medium','Release board',SG,500,28,36,0,'Project title on a page'],['Headline small','Invite teammates',SG,500,24,32,0,'Dialog and side-sheet titles'],['Title large','Authentication',SG,500,22,28,0,'Section titles, app bar'],['Title medium','Login screen',IN,500,16,24,0.15,'Board column and card titles'],['Title small','Token refresh',IN,500,14,20,0.1,'Task names in rows'],['Label large','Add task',IN,500,14,20,0.1,'Buttons, sidebar, table headers'],['Label medium','In progress',IN,500,12,16,0.5,'Status and priority chips'],['Label small','+3 · AM · 12',IN,500,11,16,0.5,'Avatar initials, count badges'],['Body large','Create the login screen step by step.',IN,400,16,24,0.5,'Task detail text'],['Body medium','Create the login screen step by step.',IN,400,14,20,0.25,'Descriptions, dates, inputs'],['Body small','Assigned to the Android team.',IN,400,12,16,0.4,'Helper text, captions']];
+H('#typ',TY.map(r=>`<tr><td style="font-weight:600">${r[0]}</td><td style="font:${r[3]} ${r[4]}px/${r[5]}px '${r[2]}';letter-spacing:${r[6]}px;font-size:${r[4]}px">${r[1]}</td><td>${r[2]} ${r[3]}<br>${r[4]} / ${r[5]} · ${String(r[6]).replace('-','−')}</td><td>${r[7]}</td></tr>`).join(''));
+const SH=[['Extra small · 4','Text fields, tooltips',4],['Small · 8','Chips, status and priority labels',8],['Medium · 12','Cards, menus, table container',12],['Large · 16','Extended FAB, navigation drawer',16],['Extra large · 28','Dialogs, bottom sheets',28],['Full · pill','Buttons, search, avatars, progress',999]];
+H('#shape',SH.map(s=>`<div><div style="height:88px;background:#E3DFFF;border:1px solid #5044DF;border-radius:${s[2]}px"></div><div style="font:600 14px Inter;margin-top:12px">${s[0]}</div><div class="sm">${s[1]}</div></div>`).join(''));
+const EL=[['Level 0 · 0 dp','Table rows, outlined cards','#fff','border:1px solid #C2C7CF'],['Level 1 · 1 dp','Board cards at rest','#F4F3F6','box-shadow:0 1px 2px rgba(0,0,0,.3),0 1px 3px 1px rgba(0,0,0,.15)'],['Level 2 · 3 dp','Menus, scrolled app bar','#EEEDF0','box-shadow:0 1px 2px rgba(0,0,0,.3),0 2px 6px 2px rgba(0,0,0,.15)'],['Level 3 · 6 dp','FAB, dialogs, snackbar','#E8E8EB','box-shadow:0 1px 3px rgba(0,0,0,.3),0 4px 8px 3px rgba(0,0,0,.15)'],['Level 4 · 8 dp','Card being dragged','#E3E2E5','box-shadow:0 2px 3px rgba(0,0,0,.3),0 6px 10px 4px rgba(0,0,0,.15)'],['Level 5 · 12 dp','Not used yet','#E3E2E5','box-shadow:0 4px 4px rgba(0,0,0,.3),0 8px 12px 6px rgba(0,0,0,.15)']];
+H('#elev',EL.map(e=>`<div><div style="height:80px;border-radius:12px;background:${e[2]};${e[3]}"></div><div style="font:600 14px Inter;margin-top:14px">${e[0]}</div><div class="sm">${e[1]}</div></div>`).join(''));
+const ST=[['Enabled','0%',0],['Hover','8%',.08],['Focus','10%',.1],['Pressed','10%',.1],['Dragged','16%',.16],['Disabled','12 / 38%',-1]];
+H('#sb',ST.map((s,i)=>`<div style="text-align:center"><button class="btn" style="padding:0 22px;${s[2]>0?`background-image:linear-gradient(rgba(255,255,255,${s[2]}),rgba(255,255,255,${s[2]}))`:''};${i==2?'outline:2px solid #5E5C74;outline-offset:2px':''};${s[2]<0?'background:rgba(26,28,30,.12);color:rgba(26,28,30,.38)':''}">Add</button><div class="cap">${s[0]}<br>${s[1]}</div></div>`).join(''));
+H('#sr',ST.map((s,i)=>`<div style="text-align:center"><div style="width:84px;height:44px;border-radius:12px;border:1px solid #C2C7CF;display:grid;place-items:center;font:500 14px Inter;background:${['#fff','#E8E8EB','#E8E8EB','#E8E8EB','#D8D8DA','#fff'][i]};${i==2?'outline:2px solid #5E5C74;outline-offset:2px':''};${i==4?'box-shadow:0 2px 3px rgba(0,0,0,.3),0 6px 10px 4px rgba(0,0,0,.15)':''};${i==5?'color:rgba(26,28,30,.38)':''}">Login</div><div class="cap">${s[0]}</div></div>`).join(''));
+H('#spc',[[4,'Icon to badge'],[8,'Icon to label, chip gap'],[12,'Cell padding, card gap'],[16,'Card and page padding'],[24,'Between sections'],[32,'Page margin, wide screens'],[48,'Touch target on Android'],[64,'Top bar height']].map(s=>`<div class="row" style="gap:14px;margin:8px 0;flex-wrap:nowrap"><b style="width:24px">${s[0]}</b><i style="display:block;height:12px;border-radius:6px;background:#5044DF;width:${s[0]*3.4}px;flex:none"></i><span class="sm" style="font-size:13px">${s[1]}</span></div>`).join(''));
+const IC=['dashboard inbox groups target checklist star add search','filter_list flag calendar_today chat_bubble subdirectory_arrow_right view_kanban timeline tune'].join(' ').split(' ');
+const LB={calendar_today:'calendar',subdirectory_arrow_right:'subdirectory'};
+H('#icons',IC.map(n=>`<div class="ic"><i class="mi" style="font-size:22px">${n}</i>${LB[n]||n}</div>`).join(''));
+const kb=s=>s.replace(/([A-Z])/g,m=>'-'+m.toLowerCase());
+const SN=['todo','inprogress','inreview','done','blocked'];
+const tok=(f,k)=>{const d=k=='l'?RL:RD,c=CH[k];let o=[];
+if(f=='css'){o.push([0,`:root${k=='d'?'[data-theme="dark"]':''} {`]);NM.forEach((n,i)=>o.push([d[i].split('.')[0],`  --md-sys-color-${kb(n)}: #${d[i].split('.')[0]};`]));SN.forEach((n,i)=>{o.push([c[i][1],`  --status-${n}-container: #${c[i][1]};`]);o.push([c[i][2],`  --status-on-${n}: #${c[i][2]};`])});o.push([0,'}'])}
+else{o.push([0,`val ${k=='l'?'Light':'Dark'}Colors = ${k=='l'?'light':'dark'}ColorScheme(`]);NM.forEach((n,i)=>o.push([d[i].split('.')[0],`  ${n} = Color(0xFF${d[i].split('.')[0]}),`]));o.push([0,')',''],[0,'object StatusColors {']);SN.forEach((n,i)=>{o.push([c[i][1],`  val ${n}Container = Color(0xFF${c[i][1]})`]);o.push([c[i][2],`  val on${n[0].toUpperCase()+n.slice(1)} = Color(0xFF${c[i][2]})`])});o.push([0,'}'])}
+return o.map(l=>`${l[0]?`<i style="background:#${l[0]}"></i>`:''}${l[1].replace(/</g,'&lt;')}`).join('\n')};
+let F='css',K='l';const draw=()=>H('#code',tok(F,K));draw();
+[['#tf','F'],['#tt','K']].forEach(([s,v])=>$(s).onclick=e=>{const b=e.target.closest('button');if(!b)return;$(s).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x==b));v=='F'?F=b.dataset.v:K=b.dataset.v;draw()});
+</script>
+</body>
+</html>

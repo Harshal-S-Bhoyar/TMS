@@ -1,0 +1,15 @@
+# Secrets & local overrides
+**/.env
+**/.env.*
+!**/.env.example
+**/appsettings.*.json
+!**/appsettings.Example.json
+
+# Build & tooling outputs
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+.git/
+.code-review-graph/
+graphify-out/

@@ -1,0 +1,25 @@
+# Added by code-review-graph
+.code-review-graph/
+
+# Secrets & local overrides
+appsettings.*.json
+!appsettings.Example.json
+src/TMS.Api/appsettings.*.json
+!src/TMS.Api/appsettings.Example.json
+.env
+.env.*
+!.env.example
+src/TMS.Api/.env
+src/TMS.Api/.env.*
+!src/TMS.Api/.env.example
+src/TMS.Web/.env
+src/TMS.Web/.env.*
+!src/TMS.Web/.env.example
+
+# Build & dependency outputs
+bin/
+obj/
+node_modules/
+dist/
+.kiro/
+graphify-out/
