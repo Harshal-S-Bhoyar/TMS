@@ -11,16 +11,18 @@ public sealed class ValidAssigneePool
         AppDbContext db,
         Guid teamId,
         Guid teamAdminId,
+        SystemRole callerRole,
         Guid assigneeId,
         CancellationToken ct)
     {
+        bool canAssignAdmin = callerRole == SystemRole.Admin || callerRole == SystemRole.SuperAdmin;
+
         return await db.Users
             .AsNoTracking()
             .AnyAsync(
                 u => u.Id == assigneeId &&
                      u.IsActive &&
-                     (u.Role == SystemRole.SuperAdmin ||
-                      (u.Role == SystemRole.Admin && u.Id == teamAdminId) ||
+                     ((canAssignAdmin && u.Role == SystemRole.Admin && u.Id == teamAdminId) ||
                       (u.Role == SystemRole.Standard &&
                        u.AdminId == teamAdminId &&
                        db.TeamMemberships.Any(m => m.TeamId == teamId && m.UserId == u.Id))),
@@ -31,6 +33,7 @@ public sealed class ValidAssigneePool
         AppDbContext db,
         Guid teamId,
         Guid teamAdminId,
+        bool includeAdmin,
         CancellationToken ct)
     {
         List<AssigneeOptionDto> members = await db.TeamMemberships
@@ -47,22 +50,29 @@ public sealed class ValidAssigneePool
             })
             .ToListAsync(ct);
 
-        List<AssigneeOptionDto> adminsAndSuperAdmins = await db.Users
-            .AsNoTracking()
-            .Where(u => u.IsActive &&
-                        (u.Role == SystemRole.SuperAdmin ||
-                         (u.Role == SystemRole.Admin && u.Id == teamAdminId)))
-            .Select(u => new AssigneeOptionDto
-            {
-                UserId = u.Id,
-                Email = u.Email,
-                RoleLabel = u.Role == SystemRole.SuperAdmin ? "SuperAdmin" : "Admin"
-            })
-            .ToListAsync(ct);
-
-        var combined = new List<AssigneeOptionDto>(members.Count + adminsAndSuperAdmins.Count);
+        var combined = new List<AssigneeOptionDto>(members.Count + 1);
         combined.AddRange(members);
-        combined.AddRange(adminsAndSuperAdmins);
+
+        if (includeAdmin)
+        {
+            AssigneeOptionDto? owningAdmin = await db.Users
+                .AsNoTracking()
+                .Where(u => u.Id == teamAdminId &&
+                            u.Role == SystemRole.Admin &&
+                            u.IsActive)
+                .Select(u => new AssigneeOptionDto
+                {
+                    UserId = u.Id,
+                    Email = u.Email,
+                    RoleLabel = "Admin"
+                })
+                .FirstOrDefaultAsync(ct);
+
+            if (owningAdmin != null)
+            {
+                combined.Add(owningAdmin);
+            }
+        }
 
         return combined
             .OrderBy(a => RoleSortOrder(a.RoleLabel))
@@ -82,11 +92,6 @@ public sealed class ValidAssigneePool
             return 2;
         }
 
-        if (roleLabel == "Admin")
-        {
-            return 3;
-        }
-
-        return 4;
+        return 3;
     }
 }

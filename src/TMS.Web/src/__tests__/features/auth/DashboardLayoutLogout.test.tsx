@@ -78,7 +78,7 @@ describe("DashboardLayout Sign Out", () => {
     expect(screen.queryByText(/Trash/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Sign Out" }));
 
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Sign in to TMS" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Sign in" })).toBeInTheDocument());
     expect(logoutCalled).toBe(true);
     expect(csrfCalls).toBe(2);
     expect(queryClient.getQueryData(["currentUser"])).toBeNull();

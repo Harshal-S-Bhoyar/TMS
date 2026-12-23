@@ -193,4 +193,40 @@ describe("useTeamTasks hooks", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["teams"] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["team-assignees", "t1"] });
   });
+
+  it("appends forFilter=true only when requested and respects enabled flag", async () => {
+    const requestedParams: (string | null)[] = [];
+    server.use(
+      http.get(`${API_URL}/api/teams/t1/assignees`, ({ request }) => {
+        requestedParams.push(new URL(request.url).searchParams.get("forFilter"));
+        return HttpResponse.json([{ userId: "u1", email: "u1@example.com", roleLabel: "Member" }]);
+      })
+    );
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const disabledHook = renderHook(() => useTeamAssignees("t1", false, false), {
+      wrapper: makeWrapper(queryClient)
+    });
+    expect(disabledHook.result.current.fetchStatus).toBe("idle");
+    expect(requestedParams).toHaveLength(0);
+
+    const assignHook = renderHook(() => useTeamAssignees("t1", false, true), {
+      wrapper: makeWrapper(queryClient)
+    });
+    await waitFor(() => expect(assignHook.result.current.isSuccess).toBe(true));
+
+    const filterHook = renderHook(() => useTeamAssignees("t1", true, true), {
+      wrapper: makeWrapper(queryClient)
+    });
+    await waitFor(() => expect(filterHook.result.current.isSuccess).toBe(true));
+
+    expect(requestedParams).toEqual([null, "true"]);
+
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ["team-assignees", "t1"] });
+    });
+    await waitFor(() => expect(requestedParams).toHaveLength(4));
+    expect(requestedParams.filter((value) => value === null)).toHaveLength(2);
+    expect(requestedParams.filter((value) => value === "true")).toHaveLength(2);
+  });
 });

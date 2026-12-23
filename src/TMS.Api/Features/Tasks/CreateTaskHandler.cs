@@ -86,6 +86,12 @@ public sealed class CreateTaskHandler
                 "Only a TeamLead, Admin, or SuperAdmin can create tasks.");
         }
 
+        if (!_currentUser.UserId.HasValue || !_currentUser.Role.HasValue)
+        {
+            await transaction.RollbackAsync(ct);
+            return Result<TaskDto>.Fail(StatusCodes.Status403Forbidden, "Access denied.");
+        }
+
         Guid teamAdminId = accessResult.Value.Team.AdminId;
         if (request.AssigneeId.HasValue)
         {
@@ -93,6 +99,7 @@ public sealed class CreateTaskHandler
                 _db,
                 teamId,
                 teamAdminId,
+                _currentUser.Role.Value,
                 request.AssigneeId.Value,
                 ct);
 
@@ -103,12 +110,6 @@ public sealed class CreateTaskHandler
                     StatusCodes.Status422UnprocessableEntity,
                     "Selected assignee is not eligible for this team.");
             }
-        }
-
-        if (!_currentUser.UserId.HasValue)
-        {
-            await transaction.RollbackAsync(ct);
-            return Result<TaskDto>.Fail(StatusCodes.Status403Forbidden, "Access denied.");
         }
 
         Guid currentUserId = _currentUser.UserId.Value;

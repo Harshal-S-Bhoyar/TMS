@@ -34,9 +34,9 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    A[Admin/SuperAdmin deactivates User] --> B{Admin with Teams/Active Users OR Self/Last SuperAdmin?}
+    A[Admin/SuperAdmin deactivates User] --> B{Admin with Teams/Active Users OR Self OR SuperAdmin?}
     B -- Yes --> C[Return 409 Conflict]
-    B -- No --> D[Unassign open Tasks incl. all Teams for SuperAdmin & drop TeamMemberships]
+    B -- No --> D[Unassign open Tasks & drop TeamMemberships]
     D --> E[Set IsActive = false & rotate SecurityStamp]
     E --> F[Evict IMemoryCache & Abort SignalR connections]
     F --> G[Next HTTP request returns 401 Unauthorized]
@@ -107,7 +107,7 @@ sequenceDiagram
 ### Epic 2: Super Admin Governance & Cross-Admin Oversight
 
 * **US-101:** *As a Super Admin, I want to create/deactivate Admins and reassign orphaned Teams atomically.*
-  * **AC:** Reassignment updates `Teams.AdminId` + all active & soft-deleted `Tasks.AdminId`, deletes all `TeamMemberships` for that Team, and clears `AssigneeId = null` on all open (`Status != Done`) tasks in one transaction. Deactivating an Admin with 1+ Teams or 1+ active Standard Users returns `409` (must reassign Teams and deactivate active Users first). Deactivating another Super Admin (when >1 active) unassigns their open tasks across all Teams.
+  * **AC:** Reassignment updates `Teams.AdminId` + all active & soft-deleted `Tasks.AdminId`, deletes all `TeamMemberships` for that Team, and clears `AssigneeId = null` on all open (`Status != Done`) tasks in one transaction. Deactivating an Admin with 1+ Teams or 1+ active Standard Users returns `409` (must reassign Teams and deactivate active Users first). Deactivating the single `SuperAdmin` returns `409`.
 * **US-102:** *As a Super Admin, I want full oversight across all Admins (creating Teams/Users with explicit `adminId`, managing/restoring Tasks).*
 
 ### Epic 3: Admin Scope Management
@@ -118,7 +118,7 @@ sequenceDiagram
 ### Epic 4: Task Management, Soft Delete & Reassignment
 
 * **US-301:** *As a Team Lead, Admin, or Super Admin, I want to create, edit, reassign (when an assignee is absent), and soft-delete non-`Done` Tasks.*
-  * **AC:** Assignees must be in the Valid Assignee Pool; deleting a `Done` Task returns `409`; Team Leads cannot access Trash (`403`).
+  * **AC:** Assignees must be in the caller's role-scoped Valid Assignee Pool (`SuperAdmin` is never assignable); deleting a `Done` Task returns `409`; Team Leads cannot access Trash (`403`).
 
 ### Epic 5: Member Execution & Live Collaboration
 

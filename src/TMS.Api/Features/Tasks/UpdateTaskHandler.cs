@@ -94,6 +94,12 @@ public sealed class UpdateTaskHandler
                 "Only a TeamLead, Admin, or SuperAdmin can update tasks.");
         }
 
+        if (!_currentUser.Role.HasValue)
+        {
+            await transaction.RollbackAsync(ct);
+            return Result<TaskDto>.Fail(StatusCodes.Status403Forbidden, "Access denied.");
+        }
+
         TaskItem? task = await _db.Tasks
             .FirstOrDefaultAsync(t => t.Id == taskId && t.TeamId == teamId, ct);
 
@@ -103,6 +109,15 @@ public sealed class UpdateTaskHandler
             return Result<TaskDto>.Fail(StatusCodes.Status404NotFound, "Task not found.");
         }
 
+        // Check RowVersion before assignee validation so stale edits return 409 instead of 422
+        if (!task.RowVersion.SequenceEqual(request.RowVersion))
+        {
+            await transaction.RollbackAsync(ct);
+            return Result<TaskDto>.Fail(
+                StatusCodes.Status409Conflict,
+                "The record was modified by another request. Reload and retry.");
+        }
+
         // Skip pool validation when assignee is unchanged so Done tasks with historical assignees stay editable
         if (request.AssigneeId.HasValue && request.AssigneeId != task.AssigneeId)
         {
@@ -110,6 +125,7 @@ public sealed class UpdateTaskHandler
                 _db,
                 teamId,
                 accessResult.Value.Team.AdminId,
+                _currentUser.Role.Value,
                 request.AssigneeId.Value,
                 ct);
 
@@ -120,15 +136,6 @@ public sealed class UpdateTaskHandler
                     StatusCodes.Status422UnprocessableEntity,
                     "Selected assignee is not eligible for this team.");
             }
-        }
-
-        // Explicit check after 422 validation catches stale RowVersion even when field values match
-        if (!task.RowVersion.SequenceEqual(request.RowVersion))
-        {
-            await transaction.RollbackAsync(ct);
-            return Result<TaskDto>.Fail(
-                StatusCodes.Status409Conflict,
-                "The record was modified by another request. Reload and retry.");
         }
 
         _db.Entry(task).Property(t => t.RowVersion).OriginalValue = request.RowVersion;

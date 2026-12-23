@@ -97,6 +97,16 @@ function TeamTasksView({
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTaskSnapshot, setEditingTaskSnapshot] = useState<TaskDto | null>(null);
 
+  const activeTeam = teams.find((team) => team.id === teamId) ?? null;
+  const canManageTasks =
+    currentUser?.role === "SuperAdmin" ||
+    currentUser?.role === "Admin" ||
+    activeTeam?.leadUserId === currentUser?.id;
+
+  const hasUser = Boolean(currentUser);
+  const isAdminOrSuperAdmin =
+    currentUser?.role === "Admin" || currentUser?.role === "SuperAdmin";
+
   const effectiveAssigneeId = myTasksOnly ? currentUser?.id : assigneeId;
   const tasksQuery = useTeamTasks(teamId, {
     status,
@@ -108,13 +118,14 @@ function TeamTasksView({
     page,
     pageSize: PAGE_SIZE
   });
-  const assigneesQuery = useTeamAssignees(teamId);
-
-  const activeTeam = teams.find((team) => team.id === teamId) ?? null;
-  const canManageTasks =
-    currentUser?.role === "SuperAdmin" ||
-    currentUser?.role === "Admin" ||
-    activeTeam?.leadUserId === currentUser?.id;
+  const assignQuery = useTeamAssignees(
+    teamId,
+    false,
+    hasUser && (isAdminOrSuperAdmin || (canManageTasks && modalOpen))
+  );
+  const filterOnlyQuery = useTeamAssignees(teamId, true, hasUser && !isAdminOrSuperAdmin);
+  const filterAssigneesQuery = isAdminOrSuperAdmin ? assignQuery : filterOnlyQuery;
+  const modalAssigneesQuery = assignQuery;
 
   const columns = useMemo(
     () =>
@@ -221,10 +232,10 @@ function TeamTasksView({
         priority={priority}
         assigneeId={assigneeId}
         myTasksOnly={myTasksOnly}
-        assignees={assigneesQuery.data ?? []}
-        assigneesLoading={assigneesQuery.isPending}
-        assigneesError={assigneesQuery.isError}
-        onRetryAssignees={() => void assigneesQuery.refetch()}
+        assignees={filterAssigneesQuery.data ?? []}
+        assigneesLoading={filterAssigneesQuery.isPending}
+        assigneesError={filterAssigneesQuery.isError}
+        onRetryAssignees={() => void filterAssigneesQuery.refetch()}
         canManageTasks={canManageTasks}
         showMyTasks={currentUser?.role !== "SuperAdmin"}
         onSearchChange={(val) => { setSearch(val); setPage(1); }}
@@ -289,11 +300,11 @@ function TeamTasksView({
         onOpenChange={setModalOpen}
         teamId={teamId}
         task={editingTask}
-        assignees={assigneesQuery.data ?? []}
-        assigneesLoading={assigneesQuery.isPending}
-        assigneesError={assigneesQuery.isError}
-        assigneesLoaded={assigneesQuery.isSuccess}
-        onRetryAssignees={() => void assigneesQuery.refetch()}
+        assignees={modalAssigneesQuery.data ?? []}
+        assigneesLoading={modalAssigneesQuery.isPending}
+        assigneesError={modalAssigneesQuery.isError}
+        assigneesLoaded={modalAssigneesQuery.isSuccess}
+        onRetryAssignees={() => void modalAssigneesQuery.refetch()}
         taskMissingFromList={taskMissingFromList}
       />
     </section>

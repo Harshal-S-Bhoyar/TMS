@@ -131,7 +131,7 @@ public sealed class SchemaAndFilterTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Schema_Indexes_AllEightDocumentedIndexesExist()
+    public async Task Schema_Indexes_AllNineDocumentedIndexesExist()
     {
         var user = new FakeCurrentUser { IsAuthenticated = true, Role = SystemRole.SuperAdmin };
         await using AppDbContext db = CreateContext(user);
@@ -149,6 +149,7 @@ public sealed class SchemaAndFilterTests : IAsyncLifetime
         string[] expectedIndexes =
         [
             "UX_Users_Email",
+            "UX_Users_SingleSuperAdmin",
             "IX_Users_AdminId_IsActive",
             "UX_Teams_AdminId_Name",
             "UX_TeamMemberships_OneLeadPerTeam",
@@ -171,6 +172,34 @@ public sealed class SchemaAndFilterTests : IAsyncLifetime
             WHERE t.name = 'Tasks' AND i.name = 'IX_Tasks_LastStatusChangedById'
             """).SingleAsync();
         Assert.True(isFiltered);
+
+        IndexFlags singleSuperAdminFlags = await db.Database.SqlQueryRaw<IndexFlags>(
+            """
+            SELECT i.is_unique AS IsUnique, i.has_filter AS HasFilter
+            FROM sys.indexes i
+            JOIN sys.tables t ON i.object_id = t.object_id
+            WHERE t.name = 'Users' AND i.name = 'UX_Users_SingleSuperAdmin'
+            """).SingleAsync();
+        Assert.True(singleSuperAdminFlags.IsUnique);
+        Assert.True(singleSuperAdminFlags.HasFilter);
+    }
+
+    [Fact]
+    public async Task User_SecondSuperAdmin_ThrowsDbUpdateException()
+    {
+        var superAdmin = new FakeCurrentUser { IsAuthenticated = true, Role = SystemRole.SuperAdmin };
+        await using AppDbContext db = CreateContext(superAdmin);
+
+        User first = NewUser("sa1@tms.test", SystemRole.SuperAdmin, null);
+        db.Users.Add(first);
+        await db.SaveChangesAsync();
+
+        User second = NewUser("sa2@tms.test", SystemRole.SuperAdmin, null);
+        db.Users.Add(second);
+        await Assert.ThrowsAsync<DbUpdateException>(async () =>
+        {
+            await db.SaveChangesAsync();
+        });
     }
 
     [Fact]
@@ -372,5 +401,11 @@ public sealed class SchemaAndFilterTests : IAsyncLifetime
         public string TableName { get; set; } = string.Empty;
         public string ColumnName { get; set; } = string.Empty;
         public string DeleteAction { get; set; } = string.Empty;
+    }
+
+    private sealed class IndexFlags
+    {
+        public bool IsUnique { get; set; }
+        public bool HasFilter { get; set; }
     }
 }

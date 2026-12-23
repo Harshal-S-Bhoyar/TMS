@@ -18,18 +18,18 @@
 - **TanStack Table v9.3.3:** Installed in `src/TMS.Web/package.json`. Exports `useTable`, `tableFeatures`, `flexRender`, and `table.FlexRender` (NOT v8 `useReactTable`).
 
 ### 1.2 Locked Scope & Non-Goals
-- **Included (`G1`–`G8` in `GATES.md`):**
+- **Included (`G1`–`G11` in `GATES.md`; see §5 for amendment rules):**
   - EF Core migration `AddTaskLastStatusChange` adding `LastStatusChangedById`, `LastStatusChangedAt`, `LastStatusChangedFrom` (`nvarchar(32)`) + filtered FK index on `Tasks`.
   - Baseline claim policies `TeamParticipant`, `TeamLeadOrHigher`, `TaskAssigneeOnly` in `Policies.cs` / `Program.cs` + `Common/Auth/TeamAccessHelper.cs`.
-  - `Common/Auth/ValidAssigneePool.cs` + `GET /api/teams/{teamId}/assignees` (`TeamParticipant`; `GET /api/teams/{teamId}/members` stays `AdminOrSuperAdmin`).
+  - `Common/Auth/ValidAssigneePool.cs` + `GET /api/teams/{teamId}/assignees` (`TeamParticipant`; `GET /api/teams/{teamId}/members` stays `AdminOrSuperAdmin`). *(Role-scoped & `?forFilter=true` per §5.)*
   - `TasksController` + `GetTeamTasksHandler`, `CreateTaskHandler`, `UpdateTaskHandler`, `UpdateTaskStatusHandler`.
-  - Existing multi-`SuperAdmin` schema remains unchanged (no single-`SuperAdmin` DB index).
-  - Left-sidebar `DashboardLayout.tsx` rebuild + required `SidebarNav.tsx` component (`TEAMS` list, `MANAGE`, `SYSTEM`, top-bar `Admin` filter via `?adminId=...` for `SuperAdmin` only).
+  - Single `SuperAdmin` filtered unique index (`UX_Users_SingleSuperAdmin`) via migration `AddSingleSuperAdminIndex` *(see §5; supersedes original multi-`SuperAdmin` baseline)*.
+  - Left-sidebar `DashboardLayout.tsx` rebuild + `SidebarNav.tsx` component (`TEAMS` list, `MANAGE`, `SYSTEM`, top-bar `Admin` filter via `?adminId=...` for `SuperAdmin` only).
   - `AuthGuard.tsx` allowing `/teams/:teamId/tasks`; `/team-lead` and `/member` mounting `TaskTablePage`; `StandardWorkspace.tsx` and `StandardWorkspace.test.tsx` deleted.
-  - `features/tasks/` (all required): `useTeamTasks.ts`, `TaskTablePage.tsx`, `TaskFiltersBar.tsx`, `TaskFormModal.tsx` (no `Status` dropdown), `StatusDropdown.tsx` (enabled only for assignee; plain mutation + refetch).
-  - `SchemaAndFilterTests.cs` and `TeamManagementPage.test.tsx` updates + doc sync (`Documents/data_models_and_er_diagrams.md`, `Documents/feature_specifications.md`, `Documents/architecture_decisions_and_folder_structure.md`).
+  - `features/tasks/`: `useTeamTasks.ts`, `TaskTablePage.tsx`, `TaskFiltersBar.tsx`, `TaskFormModal.tsx` (no `Status` dropdown), `StatusDropdown.tsx` (enabled only for assignee; plain mutation + refetch).
+  - `SchemaAndFilterTests.cs`, `GovernanceIntegrationTests.cs`, `AuthIntegrationTests.cs`, `TasksIntegrationTests.cs`, and `TeamManagementPage.test.tsx` updates + baseline doc sync across all 9 docs (`Documents/data_models_and_er_diagrams.md`, `Documents/feature_specifications.md`, `Documents/architecture_decisions_and_folder_structure.md`, `Documents/project_rules.md`, `Documents/development_plan.md`, `Documents/prd_and_brd.md`, `Documents/ui_wireframes.md`, `Documents/user_flows_and_user_stories.md`, `project_context.md`).
 - **Excluded:**
-  - Phase 4: `TaskHub.cs`, `ConnectionTracker.cs`, `signalr.ts`, SignalR broadcasts, `Live Sync` badge, TanStack Query `onMutate` optimistic rollback, and SignalR `JsonStringEnumConverter` alignment in `Program.cs` (`AddSignalR()` at line 40, `JsonStringEnumConverter` at line 42).
+  - Phase 4: `TaskHub.cs`, `ConnectionTracker.cs`, `signalr.ts`, SignalR broadcasts, `Live Sync` badge, TanStack Query `onMutate` optimistic rollback, and SignalR `JsonStringEnumConverter` alignment in `Program.cs` (`AddSignalR()` at line 41, `JsonStringEnumConverter` at line 44).
   - Phase 5: `DELETE /api/teams/{teamId}/tasks/{taskId}`, `DeleteTaskHandler`, `GetTaskTrashHandler`, `RestoreTaskHandler`, `DeactivateUserHandler`, `DeactivateAdminHandler`, Delete UI button, `TrashPage.tsx`.
   - Phase 6: covering-index `INCLUDE` tuning on `IX_Tasks_Team_Status_DueDate`.
   - Zero new npm or NuGet packages.
@@ -39,8 +39,10 @@
 - `src/TMS.Api/Common/Data/AppDbContext.cs`: configure FK (`DeleteBehavior.Restrict`), `nvarchar(32)` string conversion on `LastStatusChangedFrom`, filtered FK index `IX_Tasks_LastStatusChangedById`.
 - `src/TMS.Api/Common/Auth/Policies.cs`: add `TeamParticipant`, `TeamLeadOrHigher`, `TaskAssigneeOnly` constants.
 - `src/TMS.Api/Program.cs`: register 3 policies + `TeamAccessHelper`, `ValidAssigneePool`, and 5 scoped handlers (`GetTeamAssigneesHandler`, `GetTeamTasksHandler`, `CreateTaskHandler`, `UpdateTaskHandler`, `UpdateTaskStatusHandler`).
-- `src/TMS.Api/Features/Teams/TeamsController.cs`: add `GET {teamId}/assignees` action.
-- `tests/TMS.Api.Tests/SchemaAndFilterTests.cs`: update hardcoded FK assertion from `9` (`8` `Restrict`) to `10` (`9` `Restrict`), add `LastStatusChangedFrom` to `Schema_EnumColumns_AreNvarchar32`, and add `IX_Tasks_LastStatusChangedById` to `Schema_Indexes_AllSevenDocumentedIndexesExist` (rename or update assertion).
+- `src/TMS.Api/Features/Teams/TeamsController.cs`: add `GET {teamId}/assignees` action (`[FromQuery] bool forFilter = false`).
+- `src/TMS.Api/Features/Teams/GetTeamAssigneesHandler.cs`, `src/TMS.Api/Features/Tasks/CreateTaskHandler.cs`, `src/TMS.Api/Features/Tasks/UpdateTaskHandler.cs`: role-scoped `ValidAssigneePool`, defensive role guard, `RowVersion.SequenceEqual` before `IsValidAssigneeAsync` *(§5)*.
+- `tests/TMS.Api.Tests/SchemaAndFilterTests.cs`: update hardcoded FK assertion from `9` (`8` `Restrict`) to `10` (`9` `Restrict`), add `LastStatusChangedFrom` to `Schema_EnumColumns_AreNvarchar32`, add `IX_Tasks_LastStatusChangedById`, and rename index test to `Schema_Indexes_AllNineDocumentedIndexesExist` with `UX_Users_SingleSuperAdmin`.
+- `tests/TMS.Api.Tests/GovernanceIntegrationTests.cs`, `AuthIntegrationTests.cs`, `TasksIntegrationTests.cs`: single-`SuperAdmin` reuse + `SecurityStampValidator` alias (already present in `AuthIntegrationTests.cs:33`) / `.Evict`, and `AssigneeHierarchy_EnforcesRoleScopeFilterAndUnchangedEdit` *(§5.5)*.
 - `src/TMS.Web/src/types/api.ts`: add `AssigneeOptionDto`, `TaskStatusCountsDto`, `TaskDto`, `PagedTasksDto`, `CreateTaskRequest`, `UpdateTaskRequest`, `UpdateTaskStatusRequest` (`rowVersion: string`).
 - `src/TMS.Web/src/features/auth/AuthGuard.tsx`: allow `/^\/teams\/[^/]+\/tasks$/` in `isProtectedRoleRoute` and `isRoleAllowedForPath`.
 - `src/TMS.Web/src/components/DashboardLayout.tsx`: rebuild into wireframe left sidebar (extracting required `SidebarNav.tsx` so `DashboardLayout.tsx`, currently 151 lines, stays under ~150 lines) + top-bar `SuperAdmin` `Admin` filter backed by `?adminId=...`.
@@ -51,7 +53,7 @@
 - **Delete** `src/TMS.Web/src/features/teams/StandardWorkspace.tsx` and `src/TMS.Web/src/__tests__/components/StandardWorkspace.test.tsx` (`App.tsx` is the only importer; test asserts old placeholder copy at `/team-lead` and `/member`).
 - `src/TMS.Web/src/__tests__/features/auth/DashboardLayoutLogout.test.tsx` & `AuthGuard.test.tsx`: mock `GET /api/teams` and cover `/teams/:teamId/tasks`.
 - `src/TMS.Web/src/__tests__/features/teams/TeamManagementPage.test.tsx`: wrap renders in `<MemoryRouter>`, replace non-UUID `"a2"` fixture with a valid UUID, remove `"Filter by Admin"` combobox assertion, and assert URL `?adminId=...` filtering.
-- `Documents/data_models_and_er_diagrams.md`, `Documents/feature_specifications.md`, `Documents/architecture_decisions_and_folder_structure.md`.
+- `Documents/data_models_and_er_diagrams.md`, `Documents/feature_specifications.md`, `Documents/architecture_decisions_and_folder_structure.md`, `Documents/project_rules.md`, `Documents/development_plan.md`, `Documents/prd_and_brd.md`, `Documents/ui_wireframes.md`, `Documents/user_flows_and_user_stories.md`, `project_context.md`.
 
 ---
 
@@ -106,6 +108,7 @@ Configure in `AppDbContext.ConfigureTaskItem`:
   4. On `PATCH /status`, unassigned task or non-assignee (`task.AssigneeId != currentUserId`, across all 4 roles) → `403`.
 
 ### 3.3 `ValidAssigneePool` (`src/TMS.Api/Common/Auth/ValidAssigneePool.cs`)
+*[Baseline below; updated by §5 to remove `SuperAdmin` and scope `Admin` by caller role / `?forFilter=true`.]*
 Concrete class (no interface, no caching):
 - `IsValidAssigneeAsync(AppDbContext db, Guid teamId, Guid teamAdminId, Guid assigneeId, CancellationToken ct)`:
   - Single `AnyAsync` on `Users.AsNoTracking()` matching `u.Id == assigneeId && u.IsActive` AND one of:
@@ -149,7 +152,7 @@ Concrete class (no interface, no caching):
    - Validate `request.RowVersion.Length == 8` → `400`. Trim `Title` (whitespace-only → `400`), trim `Description` (`""` → `null`).
    - `READ COMMITTED` transaction, lock team first (`404` missing/cross-Admin, `403` if `!isLeadOrHigher`).
    - Load `TaskItem` where `t.Id == taskId && t.TeamId == teamId` (`"Admin"` + `"SoftDelete"` active). Missing/soft-deleted/wrong-team → `404`.
-   - If `request.AssigneeId.HasValue && request.AssigneeId != task.AssigneeId`: check `ValidAssigneePool.IsValidAssigneeAsync`; false → `422`. *(Skipping when unchanged keeps `Done` tasks with historical inactive/removed assignees editable.)*
+   - If `request.AssigneeId.HasValue && request.AssigneeId != task.AssigneeId`: check `ValidAssigneePool.IsValidAssigneeAsync`; false → `422`. *(Skipping when unchanged keeps `Done` tasks with historical inactive/removed assignees editable. Per §5, `RowVersion.SequenceEqual` `409` check runs before this validation.)*
    - Set `_db.Entry(task).Property(t => t.RowVersion).OriginalValue = request.RowVersion;`.
    - Update `Title`, `Description`, `Priority`, `AssigneeId` (nullable), `DueDate` (nullable), `UpdatedAt = DateTimeOffset.UtcNow`. Never touch `Status` or `LastStatusChanged*`.
    - Save (`DbUpdateConcurrencyException` → `GlobalExceptionHandler` `409`: `"The record was modified by another request. Reload and retry."`). Commit and return `200 TaskDto`.
@@ -188,7 +191,7 @@ Concrete class (no interface, no caching):
 
 ### 4.3 `features/tasks/` Structure (all files required; each < ~150 lines)
 - **`useTeamTasks.ts`**:
-  - `useTeamAssignees(teamId)`: key `["team-assignees", teamId]`, `enabled: Boolean(teamId)`, calls `GET /api/teams/{teamId}/assignees`.
+  - `useTeamAssignees(teamId)`: *[Baseline; updated by §5.4 to `(teamId?, forFilter = false, enabled = true)` with 3-segment query key `["team-assignees", teamId ?? "", forFilter ? "filter" : "assign"]`.]* key `["team-assignees", teamId]`, `enabled: Boolean(teamId)`, calls `GET /api/teams/{teamId}/assignees`.
   - `useTeamTasks(teamId, filters)`: key `["team-tasks", teamId, filters]`, `enabled: Boolean(teamId)`, scoped `placeholderData: (prev, prevQuery) => prevQuery?.queryKey[1] === teamId ? prev : undefined` (keeps rows during same-team filter/page changes without flashing Team A's rows during Team B navigation).
   - `useCreateTask(teamId)`, `useUpdateTask(teamId)`, `useUpdateTaskStatus(teamId)`: type errors as `ApiError`; invalidate `["team-tasks", teamId]` on success **and** on `409 Conflict` so stale `rowVersion` refreshes. **No `onMutate` optimistic rollback** (Phase 4).
 - **`StatusDropdown.tsx`**:
@@ -201,7 +204,7 @@ Concrete class (no interface, no caching):
   - **NO `Status` dropdown** anywhere in this modal.
   - Defaults: `Priority` defaults to `"Medium"` on Create.
   - `DueDate`: `<input type="date">`, submitted as ISO UTC midnight (`YYYY-MM-DDT00:00:00Z`) or `null` when empty, displayed in table as locale short date (`"—"` when `null`).
-  - Client-side validation: required non-whitespace `Title` (max `200`), `Description` (max `2000`), inline error text; surfaces `400`/`409`/`422` `ProblemDetails` (`ApiError`) in modal alert; refetches on `409`.
+  - Client-side validation: required non-whitespace `Title` (max `200`), `Description` (max `2000`), inline error text; surfaces `400`/`409`/`422` `ProblemDetails` (`ApiError`) in modal alert; refetches on `409`. Existing `(Not in team)` fallback label renders for a task whose current `assigneeId` is absent from the loaded assignable list (retained per §5.1).
 - **`TaskFiltersBar.tsx`** (required):
   - Search input (`Title` only; resets `page` to `1` on change).
   - `Status` `Select` (`"all"` sentinel → `undefined`; UI labels `"To Do"`, `"In Progress"`, `"Done"`).
@@ -221,15 +224,112 @@ Concrete class (no interface, no caching):
 
 ---
 
-## 5. Gate-to-Task Traceability
+## 5. Amendment: Single `SuperAdmin` & Role-Scoped Assignee Hierarchy
+
+*(Supersedes the earlier multi-`SuperAdmin` note and global `ValidAssigneePool` / `useTeamAssignees` rules in §§1.2, 1.3, 3.3, 3.5, and 4.3.)*
+
+### 5.1 Locked Rules
+1. **Single `SuperAdmin` in DB:** `Users` allows at most **one** row with `Role = 'SuperAdmin'`, enforced by filtered unique index `UX_Users_SingleSuperAdmin` (`WHERE [Role] = 'SuperAdmin'`).
+2. **`SuperAdmin` never assignable / never shown:** `SuperAdmin` is excluded from `GET /api/teams/{teamId}/assignees` (both default and `?forFilter=true`) and rejected with `422 Unprocessable Entity` on `POST` and `PUT`.
+3. **Caller-scoped assignee pool (`ValidAssigneePool`):**
+   - `GET /api/teams/{teamId}/assignees` (default, `forFilter` omitted or `false`): `Standard` callers (`TeamLead` and `Member`) receive active `TeamLead` and `Member` users only (no `Admin`, no `SuperAdmin`); `Admin` and `SuperAdmin` callers receive active `TeamLead`, `Member`, and the team's active owning `Admin` users (no `SuperAdmin`).
+   - `POST`/`PUT` assignee validation: `TeamLead` callers may assign only active `TeamLead` and `Member` users (`Member` receives `403`); `Admin` and `SuperAdmin` callers may assign active `TeamLead`, `Member`, and the team's active owning `Admin` users.
+   - Filter dropdown (`GET /api/teams/{teamId}/assignees?forFilter=true`): all team participants receive active `TeamLead`, `Member`, and the team's active owning `Admin` users (no `SuperAdmin`).
+4. **Editing an existing `Admin`-assigned task:** `UpdateTaskHandler` checks `RowVersion.SequenceEqual` (`409`) **before** `IsValidAssigneeAsync` (`422`) and keeps skipping `IsValidAssigneeAsync` when `request.AssigneeId == task.AssigneeId`. A `TeamLead` can edit details of an `Admin`-assigned task or reassign it to a `TeamLead`, a `Member`, or `null` (unassigned), but cannot assign or reassign *to* `Admin` or `SuperAdmin` (`422`). The existing `(Not in team)` fallback label in `TaskFormModal.tsx` stays unchanged.
+
+### 5.2 Design Alternatives Considered
+
+| Seam | Chosen Design | Rejected Alternative | Why Chosen |
+|---|---|---|---|
+| **Single `SuperAdmin`** | Filtered unique index `UX_Users_SingleSuperAdmin` + migration `AddSingleSuperAdminIndex` | App-level `AnyAsync` check only | Closes concurrent startup / direct SQL insert race; matches `UX_TeamMemberships_OneLeadPerTeam` convention. |
+| **Filter vs Create/Edit list** | `GET /api/teams/{teamId}/assignees?forFilter=true` (single endpoint, 1 bool param) | (a) Two separate endpoints; (b) client-only filtering in `TaskTablePage.tsx` | Returns only assignable users from default `GET /assignees` for `TeamLead` callers, matching `POST`/`PUT` validation, without adding a new route. Client-only filtering needs less backend code but includes `Admin` in the default assignees response for `TeamLead` callers. |
+| **Frontend fetch efficiency** | Unconditional `useTeamAssignees` hooks gated by `enabled` in `TaskTablePage.tsx` (1 call for `Admin`/`SuperAdmin` and `Member`; lazy modal fetch for `TeamLead`) | Calling both `forFilter = false` and `forFilter = true` unconditionally | Prevents duplicate identical HTTP calls for `Admin`/`SuperAdmin` and an unused modal request for `Member` callers (who cannot open `TaskFormModal`), while obeying React Rules of Hooks. |
+| **`UpdateTaskHandler` check order** | Check `RowVersion.SequenceEqual` (`409`) **before** `IsValidAssigneeAsync` (`422`) | Current `422`-before-`409` | If a `TeamLead` edits an `Admin`-assigned task after someone else reassigned it, stale `rowVersion` returns `409` instead of `422`. |
+
+### 5.3 Exact Backend Changes
+- **`src/TMS.Api/Common/Data/AppDbContext.cs`:** In `ConfigureUser`, add:
+  ```csharp
+  entity.HasIndex(x => x.Role)
+      .IsUnique()
+      .HasFilter("[Role] = 'SuperAdmin'")
+      .HasDatabaseName("UX_Users_SingleSuperAdmin");
+  ```
+- **Migration `AddSingleSuperAdminIndex` (`src/TMS.Api/Common/Data/Migrations/`):** Index-only migration (do **not** auto-delete duplicate `SuperAdmin` rows because `Tasks.*` FKs use `DeleteBehavior.Restrict`). Pre-step: run `SELECT COUNT(*) FROM Users WHERE Role = 'SuperAdmin'` on dev/prod DBs (across all active and inactive rows); if `> 1`, stop and reassign tasks / manually reconcile before migrating. Drop/recreate `TMS_Test` before running `dotnet test` (e.g., `dotnet ef database drop --force` with `TMS_Test` connection string or run `SchemaAndFilterTests` alone first, since `SchemaAndFilterTests.InitializeAsync` calls `EnsureDeletedAsync()` before `MigrateAsync()`).
+- **`src/TMS.Api/Common/Auth/ValidAssigneePool.cs`:**
+  - `IsValidAssigneeAsync(AppDbContext db, Guid teamId, Guid teamAdminId, SystemRole callerRole, Guid assigneeId, CancellationToken ct)`: removes the `SuperAdmin` branch; returns `true` for the team's active owning `Admin` (`u.Id == teamAdminId && u.Role == SystemRole.Admin && u.IsActive`) only when `callerRole == SystemRole.Admin || callerRole == SystemRole.SuperAdmin`; always allows active `Standard` team member with `AdminId == teamAdminId`.
+  - `GetAssignableUsersAsync(AppDbContext db, Guid teamId, Guid teamAdminId, bool includeAdmin, CancellationToken ct)`: skips the owning-`Admin` query when `includeAdmin` is `false`; never queries `SuperAdmin`; when `includeAdmin` is `true`, uses `FirstOrDefaultAsync(u => u.Id == teamAdminId && u.Role == SystemRole.Admin && u.IsActive, ct)`. `RoleLabel` set is `"TeamLead" | "Member" | "Admin"`; private helper `RoleSortOrder` uses 2 `if` blocks + fallback `return 3;` (`TeamLead → 1`, `Member → 2`, `Admin → 3`, then alphabetical by `Email`).
+- **`src/TMS.Api/Features/Teams/TeamsController.cs`:** Add `[FromQuery] bool forFilter = false` to `GetTeamAssignees`.
+- **`src/TMS.Api/Features/Teams/GetTeamAssigneesHandler.cs`:** Add `using TMS.Api.Common.Data.Entities;`, update signature to `HandleAsync(Guid teamId, bool forFilter, CancellationToken ct)`. Defensive non-null guard `if (!_currentUser.Role.HasValue)` returning `Result.Fail<List<AssigneeOptionDto>>(403, "Missing role claim.")` (`TeamAccessHelper` already enforces missing role claims). Declare `SystemRole role = _currentUser.Role.Value;` and compute `bool includeAdmin = forFilter || role == SystemRole.Admin || role == SystemRole.SuperAdmin;`.
+- **`src/TMS.Api/Features/Tasks/CreateTaskHandler.cs`:** Move `!_currentUser.UserId.HasValue || !_currentUser.Role.HasValue` guard directly after `!accessResult.Value.IsLeadOrHigher` (before `IsValidAssigneeAsync`); pass `_currentUser.Role.Value`.
+- **`src/TMS.Api/Features/Tasks/UpdateTaskHandler.cs`:** Add defensive `!_currentUser.Role.HasValue` guard directly after `!accessResult.Value.IsLeadOrHigher` (before task lookup); move `RowVersion.SequenceEqual` (`409`) **before** `IsValidAssigneeAsync` (`422`) and update the stale comment at line `125` (`// Explicit check after 422 validation...`); pass `_currentUser.Role.Value`.
+
+### 5.4 Exact Frontend Changes
+- **`src/TMS.Web/src/features/tasks/useTeamTasks.ts`:**
+  - Change signature to `useTeamAssignees(teamId?: string, forFilter = false, enabled = true)`:
+    - Query key: `["team-assignees", teamId ?? "", forFilter ? "filter" : "assign"]` (TanStack Query v5 prefix invalidation on `["team-assignees", teamId]` covers both).
+    - URL: appends `?forFilter=true` only when `forFilter` is `true`.
+    - `enabled: Boolean(teamId) && enabled`.
+- **`src/TMS.Web/src/features/tasks/TaskTablePage.tsx`:** *(Accepts pre-existing 301-line ceiling to keep amendment diff minimal. Inside child component `TeamTasksView` — hoist `activeTeam` / `canManageTasks` above `assignQuery`.)*
+  - Call both hooks **unconditionally** on every render to obey React Rules of Hooks:
+    ```ts
+    const hasUser = Boolean(currentUser);
+    const isAdminOrSuperAdmin =
+      currentUser?.role === "Admin" || currentUser?.role === "SuperAdmin";
+    const assignQuery = useTeamAssignees(
+      teamId,
+      false,
+      hasUser && (isAdminOrSuperAdmin || (canManageTasks && modalOpen)),
+    );
+    const filterOnlyQuery = useTeamAssignees(teamId, true, hasUser && !isAdminOrSuperAdmin);
+    const filterAssigneesQuery = isAdminOrSuperAdmin ? assignQuery : filterOnlyQuery;
+    const modalAssigneesQuery = assignQuery;
+    ```
+  - `TaskFiltersBar` uses `filterAssigneesQuery` (`isPending` / `isError` / `isSuccess` / `refetch`); `TaskFormModal` uses `modalAssigneesQuery`.
+
+### 5.5 Required Test & Doc Updates
+- **`tests/TMS.Api.Tests/SchemaAndFilterTests.cs`:**
+  - Rename `Schema_Indexes_AllEightDocumentedIndexesExist` (`:133`) to `Schema_Indexes_AllNineDocumentedIndexesExist`; assert `UX_Users_SingleSuperAdmin` has `is_unique = true` and `has_filter = true`.
+  - Add `User_SecondSuperAdmin_ThrowsDbUpdateException`.
+- **`tests/TMS.Api.Tests/GovernanceIntegrationTests.cs`:**
+  - Add `using SecurityStampValidator = TMS.Api.Common.Auth.SecurityStampValidator;` (avoids `CS0104` with `Microsoft.AspNetCore.Identity`).
+  - In `SeedUserAsync`, when `role == SystemRole.SuperAdmin`, reuse any existing `SuperAdmin` row (updating `PasswordHash`, `IsActive`, `MustChangePassword`, `SecurityStamp`, leaving `Email` unchanged — callers authenticate with returned `User.Email`) and call `scope.ServiceProvider.GetRequiredService<SecurityStampValidator>().Evict(existing.Id)` (instance method on `Common/Auth/SecurityStampValidator.cs`, clearing `IMemoryCache`).
+  - In `Users_ResetPassword_EnforcesBoundariesAndEvictsOldCookie` (`:406-407, :488, :495-497`), remove `otherSuperAdmin`, update line `488` comment, and remove its `403` assertion (line `498` is `inactiveAdmin` `422` — keep it). Keep the defense-in-depth `target.Role == SystemRole.SuperAdmin` check in `AdminResetPasswordHandler.cs`.
+- **`tests/TMS.Api.Tests/AuthIntegrationTests.cs`:**
+  - In `SeedUserAsync` (`:254-295`), add the same `SuperAdmin` reuse helper (applying `isActive` and `mustChangePassword` params + `Evict`).
+  - In `SuperAdminSeeder_WeakPassword_ThrowsWithoutLeakingPassword` (`:1574-1601`), remove `PasswordResetOtps` `ExecuteDeleteAsync()` (`:1580-1582`) and replace `Users` delete (`:1583-1585`) with `ExecuteUpdateAsync(s => s.SetProperty(u => u.Role, SystemRole.Admin))` inside the rolled-back transaction (`SuperAdminSeeder` short-circuits if a `SuperAdmin` row exists; updating `Role` avoids SQL FK error `547` from tasks referencing `SuperAdmin`).
+- **`tests/TMS.Api.Tests/TasksIntegrationTests.cs`:**
+  - Add `SecurityStampValidator` alias and same `SeedUserAsync` reuse + `Evict` (`:622-650`).
+  - Update `AssigneesAndIsolation_EnforcePrecedenceOrderingAndMembersLock` (`:149-162`) so `SuperAdmin` is absent, `TeamLead` default excludes `Admin`, and `?forFilter=true` includes `Admin` (still no `SuperAdmin`).
+  - Add `AssigneeHierarchy_EnforcesRoleScopeFilterAndUnchangedEdit` covering: `adminA`, `superAdmin`, `leadA`, and `memberA` for both default and `?forFilter=true`; `SuperAdmin` rejected (`422`) on `POST`/`PUT` for all callers; `TeamLead` assigning/reassigning to `Admin` (`422`); `TeamLead` editing title of existing `Admin`-assigned task (`200`); `TeamLead` reassigning away to `Member`/`null` (`200`); stale `rowVersion` on `Admin`-assigned task (`409`, not `422`); `Admin`/`SuperAdmin` assigning to owning `Admin` (`201`/`200`).
+- **`src/TMS.Web/src/__tests__/features/tasks/useTeamTasks.test.ts` & `TaskTablePage.test.tsx`:**
+  - Inspect `new URL(request.url).searchParams.get("forFilter")` in MSW handlers and include literal `forFilter` in the `it(...)` test titles (required by `G11` `--reporter=verbose`): verify `TeamLead` sends `?forFilter=true` for `TaskFiltersBar` and omits it for `TaskFormModal`; `Admin`/`SuperAdmin` send 1 call omitting it; `Member` sends 1 call with `?forFilter=true`. `TaskFormModal.test.tsx` runs in `G11` for regression verification.
+- **Baseline docs sync — all 9 docs (`AGENTS.md` is a wrapper needing no edit):**
+  - `Documents/project_rules.md` (`:72`): remove `SuperAdmin` from valid assignee pool; document `UX_Users_SingleSuperAdmin` single `SuperAdmin` and role-scoped pool.
+  - `project_context.md` (`:19`, `:29`): remove `+ active **Super Admin**` and `>1 active Super Admin` rules (leave `:28` Admin rule intact).
+  - `Documents/data_models_and_er_diagrams.md` (`:185`, `:204`, `:261`, §4): add `UX_Users_SingleSuperAdmin`, remove `>1 active SuperAdmin`, `SuperAdmin`-assigned, and `User/SuperAdmin deactivation` wording.
+  - `Documents/feature_specifications.md` (`:176`, `:243`, `:340`, `:353`, `:359`, `:363`, `:365`): update valid assignee pool, `?forFilter=true`, and single `SuperAdmin`.
+  - `Documents/architecture_decisions_and_folder_structure.md` (`:158`, `:180`, `:185`): update `GET /api/teams/{teamId}/assignees?forFilter=true`, single `SuperAdmin`, and `TeamLead → Member → Admin`.
+  - `Documents/development_plan.md` (`:63`, `:97`, `:106`, `:119`): update role-scoped pool and single `SuperAdmin` seeder/deactivation wording.
+  - `Documents/prd_and_brd.md` (`:37`, `:43`, `:51`): update role-scoped pool and single `SuperAdmin` wording (leave `:42` Admin rule intact).
+  - `Documents/ui_wireframes.md` (`:83`, `:101`, `:164`): note `My Tasks` hidden for `SuperAdmin`, role-scoped `Assignee` dropdown, and single `SuperAdmin`.
+  - `Documents/user_flows_and_user_stories.md` (`:37`, `:39`, `:110`, `:121`): remove `Last SuperAdmin` / `incl. all Teams for SuperAdmin` / `>1 active` wording; note role-scoped pool.
+
+### 5.6 Known Tradeoffs / Deferred Polish
+- `TaskFormModal.tsx` retains its `(Not in team)` fallback label when a `TeamLead` opens an `Admin`-assigned task (deferred to keep the diff minimal and preserve `TaskFormModal.test.tsx`).
+- `src/TMS.Api/Common/Data/SuperAdminSeeder.cs` assumes single-instance startup against an empty database. Catching SQL error `2601` on concurrent startup is out of scope for this amendment.
+
+## 6. Gate-to-Task Traceability
 
 | Gate | OpenSpec Tasks (`openspec/changes/phase-3/tasks.md`) |
 |---|---|
-| **G1** | Tasks 1.1–1.5, 2.1–2.4, 3.1–3.2 |
-| **G2** | Tasks 1.1–1.5, 2.1–2.4, 3.1–3.2 |
-| **G3** | Tasks 4.1–4.7, 5.1–5.3 |
-| **G4** | Tasks 4.1–4.7, 5.1–5.3 |
-| **G5** | Tasks 4.1–4.7 (Brand Kit + Vite build) |
-| **G6** | Task 6.1 (manual live walkthrough post-implementation) |
+| **G1** | Tasks 1.1–1.5, 2.1–2.4, 3.1–3.2, 7.1–7.4, 7.6 |
+| **G2** | Tasks 1.1–1.5, 2.1–2.4, 3.1–3.2, 7.1–7.6 |
+| **G3** | Tasks 4.1–4.7, 5.1–5.3, 7.5, 7.7 |
+| **G4** | Tasks 4.1–4.7, 5.1–5.3, 7.5, 7.7 |
+| **G5** | Tasks 4.1–4.7, 7.5 (Brand Kit + Vite build) |
+| **G6** | Task 6.1 (manual live walkthrough re-run post-§7) |
 | **G7** | Tasks 1.1–1.5, 2.1–2.4, 4.1–4.7 (strict exclusions, dependency checks, no forbidden APIs) |
-| **G8** | Task 6.2 (sync `data_models_and_er_diagrams.md`, `feature_specifications.md`, `architecture_decisions_and_folder_structure.md`) |
+| **G8** | Tasks 6.2, 7.8 (sync all 9 baseline docs: `data_models_and_er_diagrams.md`, `feature_specifications.md`, `architecture_decisions_and_folder_structure.md`, `project_rules.md`, `development_plan.md`, `prd_and_brd.md`, `ui_wireframes.md`, `user_flows_and_user_stories.md`, `project_context.md`) |
+| **G9** | Tasks 7.1, 7.6 (`UX_Users_SingleSuperAdmin` migration `AddSingleSuperAdminIndex`, `SchemaAndFilterTests`, shared `TMS_Test` compatibility) |
+| **G10** | Tasks 7.2, 7.3, 7.4, 7.6 (`ValidAssigneePool`, `GetTeamAssigneesHandler`, `CreateTaskHandler`, `UpdateTaskHandler`, `TasksIntegrationTests`) |
+| **G11** | Tasks 7.5, 7.7 (`useTeamAssignees`, `TaskTablePage`, `useTeamTasks.test.ts`, `TaskTablePage.test.tsx`, `TaskFormModal.test.tsx`) |

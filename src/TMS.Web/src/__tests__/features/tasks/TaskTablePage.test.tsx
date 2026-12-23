@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -571,5 +571,296 @@ describe("TaskTablePage", () => {
 
     await waitFor(() => expect(screen.getByRole("button", { name: "+ New Task" })).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "My Tasks" })).not.toBeInTheDocument();
+  });
+
+  it("gates forFilter assignee calls for TeamLead with lazy modal fetch", async () => {
+    const assigneeCalls: (string | null)[] = [];
+    server.use(
+      http.get(`${API_URL}/api/teams`, () =>
+        HttpResponse.json([
+          {
+            id: "t1",
+            name: "Core Team",
+            adminId: "a1",
+            adminEmail: "admin@example.com",
+            leadUserId: "lead-1",
+            leadEmail: "lead@example.com",
+            memberCount: 2,
+            createdAt: "2026-01-01T00:00:00Z"
+          }
+        ])
+      ),
+      http.get(`${API_URL}/api/teams/t1/assignees`, ({ request }) => {
+        assigneeCalls.push(new URL(request.url).searchParams.get("forFilter"));
+        return HttpResponse.json([{ userId: "lead-1", email: "lead@example.com", roleLabel: "TeamLead" }]);
+      }),
+      http.get(`${API_URL}/api/teams/t1/tasks`, () =>
+        HttpResponse.json({
+          items: [],
+          totalCount: 0,
+          page: 1,
+          pageSize: 20,
+          statusCounts: { toDo: 0, inProgress: 0, done: 0 }
+        })
+      )
+    );
+
+    renderPage(
+      {
+        id: "lead-1",
+        email: "lead@example.com",
+        role: "Standard",
+        adminId: "a1",
+        mustChangePassword: false,
+        isTeamLead: true,
+        defaultRoute: "/team-lead"
+      },
+      "/teams/t1/tasks"
+    );
+    await waitFor(() => expect(assigneeCalls).toEqual(["true"]));
+    fireEvent.click(screen.getByRole("button", { name: "+ New Task" }));
+    await screen.findByRole("dialog");
+    await waitFor(() => expect(assigneeCalls).toEqual(["true", null]));
+  });
+
+  it("gates forFilter assignee calls for Member to a single filter fetch", async () => {
+    const assigneeCalls: (string | null)[] = [];
+    server.use(
+      http.get(`${API_URL}/api/teams`, () =>
+        HttpResponse.json([
+          {
+            id: "t1",
+            name: "Core Team",
+            adminId: "a1",
+            adminEmail: "admin@example.com",
+            leadUserId: "lead-1",
+            leadEmail: "lead@example.com",
+            memberCount: 2,
+            createdAt: "2026-01-01T00:00:00Z"
+          }
+        ])
+      ),
+      http.get(`${API_URL}/api/teams/t1/assignees`, ({ request }) => {
+        assigneeCalls.push(new URL(request.url).searchParams.get("forFilter"));
+        return HttpResponse.json([{ userId: "lead-1", email: "lead@example.com", roleLabel: "TeamLead" }]);
+      }),
+      http.get(`${API_URL}/api/teams/t1/tasks`, () =>
+        HttpResponse.json({
+          items: [],
+          totalCount: 0,
+          page: 1,
+          pageSize: 20,
+          statusCounts: { toDo: 0, inProgress: 0, done: 0 }
+        })
+      )
+    );
+
+    renderPage(
+      {
+        id: "mem-1",
+        email: "member@example.com",
+        role: "Standard",
+        adminId: "a1",
+        mustChangePassword: false,
+        isTeamLead: false,
+        defaultRoute: "/member"
+      },
+      "/teams/t1/tasks"
+    );
+    await waitFor(() => expect(assigneeCalls).toEqual(["true"]));
+    await screen.findByText("No tasks match your filters.");
+    expect(assigneeCalls).toEqual(["true"]);
+  });
+
+  it("gates forFilter assignee calls for Admin and SuperAdmin to one reused assign fetch", async () => {
+    const assigneeCalls: (string | null)[] = [];
+    server.use(
+      http.get(`${API_URL}/api/teams`, () =>
+        HttpResponse.json([
+          {
+            id: "t1",
+            name: "Core Team",
+            adminId: "a1",
+            adminEmail: "admin@example.com",
+            leadUserId: "lead-1",
+            leadEmail: "lead@example.com",
+            memberCount: 2,
+            createdAt: "2026-01-01T00:00:00Z"
+          }
+        ])
+      ),
+      http.get(`${API_URL}/api/teams/t1/assignees`, ({ request }) => {
+        assigneeCalls.push(new URL(request.url).searchParams.get("forFilter"));
+        return HttpResponse.json([{ userId: "a1", email: "admin@example.com", roleLabel: "Admin" }]);
+      }),
+      http.get(`${API_URL}/api/teams/t1/tasks`, () =>
+        HttpResponse.json({
+          items: [],
+          totalCount: 0,
+          page: 1,
+          pageSize: 20,
+          statusCounts: { toDo: 0, inProgress: 0, done: 0 }
+        })
+      )
+    );
+
+    // Admin: open modal and confirm assignQuery is reused without a second request
+    renderPage(
+      {
+        id: "a1",
+        email: "admin@example.com",
+        role: "Admin",
+        adminId: null,
+        mustChangePassword: false,
+        isTeamLead: false,
+        defaultRoute: "/admin"
+      },
+      "/teams/t1/tasks"
+    );
+    await waitFor(() => expect(assigneeCalls).toEqual([null]));
+    fireEvent.click(screen.getByRole("button", { name: "+ New Task" }));
+    await screen.findByRole("dialog");
+    expect(assigneeCalls).toEqual([null]);
+
+    cleanup();
+    assigneeCalls.length = 0;
+
+    // SuperAdmin: open modal and confirm assignQuery is reused without a second request
+    renderPage(
+      {
+        id: "sa-1",
+        email: "super@example.com",
+        role: "SuperAdmin",
+        adminId: null,
+        mustChangePassword: false,
+        isTeamLead: false,
+        defaultRoute: "/super-admin"
+      },
+      "/teams/t1/tasks"
+    );
+    await waitFor(() => expect(assigneeCalls).toEqual([null]));
+    fireEvent.click(screen.getByRole("button", { name: "+ New Task" }));
+    await screen.findByRole("dialog");
+    expect(assigneeCalls).toEqual([null]);
+  });
+
+  it("preserves owning Admin assigneeId when TeamLead edits title of an Admin-assigned task", async () => {
+    let capturedBody: Record<string, unknown> | null = null;
+    server.use(
+      http.get(`${API_URL}/api/auth/antiforgery`, () => HttpResponse.json({ token: "csrf-1" })),
+      http.get(`${API_URL}/api/teams`, () =>
+        HttpResponse.json([
+          {
+            id: "t1",
+            name: "Core Team",
+            adminId: "a1",
+            adminEmail: "admin@example.com",
+            leadUserId: "lead-1",
+            leadEmail: "lead@example.com",
+            memberCount: 2,
+            createdAt: "2026-01-01T00:00:00Z"
+          }
+        ])
+      ),
+      http.get(`${API_URL}/api/teams/t1/assignees`, ({ request }) => {
+        const forFilter = new URL(request.url).searchParams.get("forFilter");
+        if (forFilter === "true") {
+          return HttpResponse.json([
+            { userId: "lead-1", email: "lead@example.com", roleLabel: "TeamLead" },
+            { userId: "mem-1", email: "member@example.com", roleLabel: "Member" },
+            { userId: "a1", email: "admin@example.com", roleLabel: "Admin" }
+          ]);
+        }
+        return HttpResponse.json([
+          { userId: "lead-1", email: "lead@example.com", roleLabel: "TeamLead" },
+          { userId: "mem-1", email: "member@example.com", roleLabel: "Member" }
+        ]);
+      }),
+      http.get(`${API_URL}/api/teams/t1/tasks`, () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "task-admin",
+              teamId: "t1",
+              title: "Admin Owned Task",
+              description: "Original description",
+              status: "ToDo",
+              priority: "Medium",
+              assigneeId: "a1",
+              assigneeEmail: "admin@example.com",
+              createdById: "a1",
+              createdByEmail: "admin@example.com",
+              dueDate: null,
+              createdAt: "2026-01-01T00:00:00Z",
+              updatedAt: "2026-01-02T00:00:00Z",
+              lastStatusChangedById: null,
+              lastStatusChangedByEmail: null,
+              lastStatusChangedFrom: null,
+              lastStatusChangedAt: null,
+              rowVersion: "AQAAAAAAAAA="
+            }
+          ],
+          totalCount: 1,
+          page: 1,
+          pageSize: 20,
+          statusCounts: { toDo: 1, inProgress: 0, done: 0 }
+        })
+      ),
+      http.put(`${API_URL}/api/teams/t1/tasks/task-admin`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({
+          id: "task-admin",
+          teamId: "t1",
+          title: capturedBody.title,
+          description: capturedBody.description ?? null,
+          status: "ToDo",
+          priority: capturedBody.priority,
+          assigneeId: capturedBody.assigneeId ?? null,
+          assigneeEmail: "admin@example.com",
+          createdById: "a1",
+          createdByEmail: "admin@example.com",
+          dueDate: null,
+          createdAt: "2026-01-01T00:00:00Z",
+          updatedAt: "2026-01-03T00:00:00Z",
+          lastStatusChangedById: null,
+          lastStatusChangedByEmail: null,
+          lastStatusChangedFrom: null,
+          lastStatusChangedAt: null,
+          rowVersion: "AgAAAAAAAAA="
+        });
+      })
+    );
+
+    renderPage(
+      {
+        id: "lead-1",
+        email: "lead@example.com",
+        role: "Standard",
+        adminId: "a1",
+        mustChangePassword: false,
+        isTeamLead: true,
+        defaultRoute: "/team-lead"
+      },
+      "/teams/t1/tasks"
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    await screen.findByRole("dialog");
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Assignee" })).toHaveTextContent(
+        "admin@example.com (Not in team)"
+      )
+    );
+
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Admin Owned Task Updated" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() =>
+      expect(capturedBody).toMatchObject({
+        title: "Admin Owned Task Updated",
+        assigneeId: "a1",
+        rowVersion: "AQAAAAAAAAA="
+      })
+    );
   });
 });

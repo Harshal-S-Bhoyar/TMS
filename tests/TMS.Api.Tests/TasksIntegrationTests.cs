@@ -13,6 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TMS.Api.Common.Auth;
+using SecurityStampValidator = TMS.Api.Common.Auth.SecurityStampValidator;
 using TMS.Api.Common.Data;
 using TMS.Api.Common.Data.Entities;
 using TMS.Api.Common.Email;
@@ -145,19 +146,28 @@ public sealed class TasksIntegrationTests : IAsyncLifetime
         using HttpClient outsiderAClient = CreateClient();
         string outsiderACsrf = await LoginAsync(outsiderAClient, outsiderA.Email, "ValidPass1!");
 
-        // TeamLead gets 200 on /assignees while /members remains 403
+        // TeamLead gets 200 on /assignees (no Admin, no SuperAdmin) while ?forFilter=true adds Admin and /members remains 403
         HttpResponseMessage assigneesResp = await leadAClient.GetAsync($"/api/teams/{teamA.Id}/assignees");
         Assert.Equal(HttpStatusCode.OK, assigneesResp.StatusCode);
         List<AssigneeOptionDto> assignees = (await assigneesResp.Content.ReadFromJsonAsync<List<AssigneeOptionDto>>(JsonOptions))!;
         Assert.DoesNotContain(assignees, a => a.UserId == inactiveA.Id);
         Assert.DoesNotContain(assignees, a => a.UserId == adminB.Id);
-        Assert.Contains(assignees, a => a.UserId == superAdmin.Id && a.RoleLabel == "SuperAdmin");
+        Assert.DoesNotContain(assignees, a => a.UserId == adminA.Id);
+        Assert.DoesNotContain(assignees, a => a.UserId == superAdmin.Id);
         Assert.Equal(leadA.Id, assignees[0].UserId);
         Assert.Equal("TeamLead", assignees[0].RoleLabel);
         int memberIdx = assignees.FindIndex(a => a.UserId == memberA.Id);
-        int adminIdx = assignees.FindIndex(a => a.UserId == adminA.Id);
-        int superIdx = assignees.FindIndex(a => a.UserId == superAdmin.Id);
-        Assert.True(0 < memberIdx && memberIdx < adminIdx && adminIdx < superIdx);
+        Assert.True(0 < memberIdx);
+
+        HttpResponseMessage filterResp = await leadAClient.GetAsync($"/api/teams/{teamA.Id}/assignees?forFilter=true");
+        Assert.Equal(HttpStatusCode.OK, filterResp.StatusCode);
+        List<AssigneeOptionDto> filterAssignees = (await filterResp.Content.ReadFromJsonAsync<List<AssigneeOptionDto>>(JsonOptions))!;
+        Assert.DoesNotContain(filterAssignees, a => a.UserId == superAdmin.Id);
+        Assert.Contains(filterAssignees, a => a.UserId == adminA.Id && a.RoleLabel == "Admin");
+        int filterMemberIdx = filterAssignees.FindIndex(a => a.UserId == memberA.Id);
+        int filterAdminIdx = filterAssignees.FindIndex(a => a.UserId == adminA.Id);
+        Assert.True(0 < filterMemberIdx && filterMemberIdx < filterAdminIdx);
+
         Assert.Equal(HttpStatusCode.Forbidden, (await leadAClient.GetAsync($"/api/teams/{teamA.Id}/members")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await memberAClient.GetAsync($"/api/teams/{teamA.Id}/members")).StatusCode);
 
@@ -555,6 +565,189 @@ public sealed class TasksIntegrationTests : IAsyncLifetime
         Assert.Equal(leadA.Email, leadTransitioned.LastStatusChangedByEmail);
     }
 
+    [Fact]
+    public async Task AssigneeHierarchy_EnforcesRoleScopeFilterAndUnchangedEdit()
+    {
+        User superAdmin = await SeedUserAsync("ValidPass1!", SystemRole.SuperAdmin, emailPrefix: "sa-hier");
+        User adminA = await SeedUserAsync("ValidPass1!", SystemRole.Admin, emailPrefix: "admin-hier");
+        User adminB = await SeedUserAsync("ValidPass1!", SystemRole.Admin, emailPrefix: "adminb-hier");
+        User leadA = await SeedUserAsync("ValidPass1!", SystemRole.Standard, adminA.Id, emailPrefix: "lead-hier");
+        User memberA = await SeedUserAsync("ValidPass1!", SystemRole.Standard, adminA.Id, emailPrefix: "member-hier");
+        Team teamA = await SeedTeamAsync(adminA.Id, $"HierTeam-{UniqueSuffix()}");
+        await SeedMembershipAsync(teamA.Id, leadA.Id, TeamRole.TeamLead);
+        await SeedMembershipAsync(teamA.Id, memberA.Id, TeamRole.Member);
+
+        User inactiveAdmin = await SeedUserAsync("ValidPass1!", SystemRole.Admin, isActive: false, emailPrefix: "inactive-admin-hier");
+        User inactiveLead = await SeedUserAsync("ValidPass1!", SystemRole.Standard, inactiveAdmin.Id, emailPrefix: "inactive-lead-hier");
+        Team inactiveTeam = await SeedTeamAsync(inactiveAdmin.Id, $"InactiveHierTeam-{UniqueSuffix()}");
+        await SeedMembershipAsync(inactiveTeam.Id, inactiveLead.Id, TeamRole.TeamLead);
+
+        using HttpClient superClient = CreateClient();
+        string superCsrf = await LoginAsync(superClient, superAdmin.Email, "ValidPass1!");
+        using HttpClient adminClient = CreateClient();
+        string adminCsrf = await LoginAsync(adminClient, adminA.Email, "ValidPass1!");
+        using HttpClient leadClient = CreateClient();
+        string leadCsrf = await LoginAsync(leadClient, leadA.Email, "ValidPass1!");
+        using HttpClient memberClient = CreateClient();
+        await LoginAsync(memberClient, memberA.Email, "ValidPass1!");
+        using HttpClient inactiveLeadClient = CreateClient();
+        await LoginAsync(inactiveLeadClient, inactiveLead.Email, "ValidPass1!");
+
+        // Default assignees: Admin/SuperAdmin include owning Admin (no SuperAdmin or other Admin); TeamLead/Member exclude Admin & SuperAdmin
+        List<AssigneeOptionDto> adminDefault = (await adminClient.GetFromJsonAsync<List<AssigneeOptionDto>>($"/api/teams/{teamA.Id}/assignees", JsonOptions))!;
+        Assert.Contains(adminDefault, a => a.UserId == adminA.Id);
+        Assert.DoesNotContain(adminDefault, a => a.UserId == adminB.Id);
+        Assert.DoesNotContain(adminDefault, a => a.UserId == superAdmin.Id);
+
+        List<AssigneeOptionDto> superDefault = (await superClient.GetFromJsonAsync<List<AssigneeOptionDto>>($"/api/teams/{teamA.Id}/assignees", JsonOptions))!;
+        Assert.Contains(superDefault, a => a.UserId == adminA.Id);
+        Assert.DoesNotContain(superDefault, a => a.UserId == adminB.Id);
+        Assert.DoesNotContain(superDefault, a => a.UserId == superAdmin.Id);
+
+        List<AssigneeOptionDto> leadDefault = (await leadClient.GetFromJsonAsync<List<AssigneeOptionDto>>($"/api/teams/{teamA.Id}/assignees", JsonOptions))!;
+        Assert.DoesNotContain(leadDefault, a => a.UserId == adminA.Id);
+        Assert.DoesNotContain(leadDefault, a => a.UserId == adminB.Id);
+        Assert.DoesNotContain(leadDefault, a => a.UserId == superAdmin.Id);
+
+        List<AssigneeOptionDto> memberDefault = (await memberClient.GetFromJsonAsync<List<AssigneeOptionDto>>($"/api/teams/{teamA.Id}/assignees", JsonOptions))!;
+        Assert.DoesNotContain(memberDefault, a => a.UserId == adminA.Id);
+        Assert.DoesNotContain(memberDefault, a => a.UserId == adminB.Id);
+        Assert.DoesNotContain(memberDefault, a => a.UserId == superAdmin.Id);
+
+        // ?forFilter=true: all participants receive owning Admin, never SuperAdmin or cross-Admin
+        foreach (HttpClient client in new[] { adminClient, superClient, leadClient, memberClient })
+        {
+            List<AssigneeOptionDto> filterList = (await client.GetFromJsonAsync<List<AssigneeOptionDto>>($"/api/teams/{teamA.Id}/assignees?forFilter=true", JsonOptions))!;
+            Assert.Contains(filterList, a => a.UserId == adminA.Id && a.RoleLabel == "Admin");
+            Assert.DoesNotContain(filterList, a => a.UserId == adminB.Id);
+            Assert.DoesNotContain(filterList, a => a.UserId == superAdmin.Id);
+        }
+
+        // Inactive owning Admin is excluded from default and ?forFilter=true assignee lists
+        List<AssigneeOptionDto> inactiveAdminDefault = (await superClient.GetFromJsonAsync<List<AssigneeOptionDto>>($"/api/teams/{inactiveTeam.Id}/assignees", JsonOptions))!;
+        Assert.DoesNotContain(inactiveAdminDefault, a => a.UserId == inactiveAdmin.Id);
+        foreach (HttpClient client in new[] { superClient, inactiveLeadClient })
+        {
+            List<AssigneeOptionDto> inactiveFilterList = (await client.GetFromJsonAsync<List<AssigneeOptionDto>>($"/api/teams/{inactiveTeam.Id}/assignees?forFilter=true", JsonOptions))!;
+            Assert.DoesNotContain(inactiveFilterList, a => a.UserId == inactiveAdmin.Id);
+        }
+
+        // Cross-Admin Admin target is rejected (422) for SuperAdmin, owning Admin, and TeamLead on POST
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await PostWithCsrfAsync(superClient, $"/api/teams/{teamA.Id}/tasks",
+                new CreateTaskRequest { Title = "Cross admin task", Priority = TaskPriority.Low, AssigneeId = adminB.Id }, superCsrf)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await PostWithCsrfAsync(adminClient, $"/api/teams/{teamA.Id}/tasks",
+                new CreateTaskRequest { Title = "Cross admin task", Priority = TaskPriority.Low, AssigneeId = adminB.Id }, adminCsrf)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await PostWithCsrfAsync(leadClient, $"/api/teams/{teamA.Id}/tasks",
+                new CreateTaskRequest { Title = "Cross admin task", Priority = TaskPriority.Low, AssigneeId = adminB.Id }, leadCsrf)).StatusCode);
+
+        // Inactive owning Admin is rejected (422) on POST and PUT
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await PostWithCsrfAsync(superClient, $"/api/teams/{inactiveTeam.Id}/tasks",
+                new CreateTaskRequest { Title = "Inactive admin task", Priority = TaskPriority.Low, AssigneeId = inactiveAdmin.Id }, superCsrf)).StatusCode);
+        HttpResponseMessage inactiveTeamTaskResp = await PostWithCsrfAsync(superClient, $"/api/teams/{inactiveTeam.Id}/tasks",
+            new CreateTaskRequest { Title = "Inactive team unassigned task", Priority = TaskPriority.Low, AssigneeId = null }, superCsrf);
+        Assert.Equal(HttpStatusCode.Created, inactiveTeamTaskResp.StatusCode);
+        TaskDto inactiveTeamTask = (await inactiveTeamTaskResp.Content.ReadFromJsonAsync<TaskDto>(JsonOptions))!;
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await PutWithCsrfAsync(superClient, $"/api/teams/{inactiveTeam.Id}/tasks/{inactiveTeamTask.Id}",
+                new UpdateTaskRequest { Title = "Assign inactive admin", Priority = TaskPriority.Low, AssigneeId = inactiveAdmin.Id, RowVersion = inactiveTeamTask.RowVersion }, superCsrf)).StatusCode);
+
+        // SuperAdmin is rejected (422) for ALL callers on POST
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await PostWithCsrfAsync(superClient, $"/api/teams/{teamA.Id}/tasks",
+                new CreateTaskRequest { Title = "SA task", Priority = TaskPriority.Low, AssigneeId = superAdmin.Id }, superCsrf)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await PostWithCsrfAsync(adminClient, $"/api/teams/{teamA.Id}/tasks",
+                new CreateTaskRequest { Title = "SA task", Priority = TaskPriority.Low, AssigneeId = superAdmin.Id }, adminCsrf)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await PostWithCsrfAsync(leadClient, $"/api/teams/{teamA.Id}/tasks",
+                new CreateTaskRequest { Title = "SA task", Priority = TaskPriority.Low, AssigneeId = superAdmin.Id }, leadCsrf)).StatusCode);
+
+        // TeamLead cannot assign to Admin (422); Admin and SuperAdmin can (201)
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await PostWithCsrfAsync(leadClient, $"/api/teams/{teamA.Id}/tasks",
+                new CreateTaskRequest { Title = "Admin task", Priority = TaskPriority.Low, AssigneeId = adminA.Id }, leadCsrf)).StatusCode);
+
+        HttpResponseMessage adminCreateResp = await PostWithCsrfAsync(adminClient, $"/api/teams/{teamA.Id}/tasks",
+            new CreateTaskRequest { Title = "Owned by Admin", Priority = TaskPriority.Medium, AssigneeId = adminA.Id }, adminCsrf);
+        Assert.Equal(HttpStatusCode.Created, adminCreateResp.StatusCode);
+        TaskDto adminTask = (await adminCreateResp.Content.ReadFromJsonAsync<TaskDto>(JsonOptions))!;
+
+        HttpResponseMessage superCreateResp = await PostWithCsrfAsync(superClient, $"/api/teams/{teamA.Id}/tasks",
+            new CreateTaskRequest { Title = "Created by SA for Admin", Priority = TaskPriority.Low, AssigneeId = adminA.Id }, superCsrf);
+        Assert.Equal(HttpStatusCode.Created, superCreateResp.StatusCode);
+
+        // SuperAdmin and cross-Admin rejected (422) on PUT; TeamLead reassigning Member task to Admin rejected (422)
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await PutWithCsrfAsync(superClient, $"/api/teams/{teamA.Id}/tasks/{adminTask.Id}",
+                new UpdateTaskRequest { Title = "SA assign", Priority = TaskPriority.Medium, AssigneeId = superAdmin.Id, RowVersion = adminTask.RowVersion }, superCsrf)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await PutWithCsrfAsync(adminClient, $"/api/teams/{teamA.Id}/tasks/{adminTask.Id}",
+                new UpdateTaskRequest { Title = "SA assign", Priority = TaskPriority.Medium, AssigneeId = superAdmin.Id, RowVersion = adminTask.RowVersion }, adminCsrf)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await PutWithCsrfAsync(leadClient, $"/api/teams/{teamA.Id}/tasks/{adminTask.Id}",
+                new UpdateTaskRequest { Title = "SA assign", Priority = TaskPriority.Medium, AssigneeId = superAdmin.Id, RowVersion = adminTask.RowVersion }, leadCsrf)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await PutWithCsrfAsync(superClient, $"/api/teams/{teamA.Id}/tasks/{adminTask.Id}",
+                new UpdateTaskRequest { Title = "Cross admin assign", Priority = TaskPriority.Medium, AssigneeId = adminB.Id, RowVersion = adminTask.RowVersion }, superCsrf)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await PutWithCsrfAsync(adminClient, $"/api/teams/{teamA.Id}/tasks/{adminTask.Id}",
+                new UpdateTaskRequest { Title = "Cross admin assign", Priority = TaskPriority.Medium, AssigneeId = adminB.Id, RowVersion = adminTask.RowVersion }, adminCsrf)).StatusCode);
+
+        HttpResponseMessage memberTaskResp = await PostWithCsrfAsync(leadClient, $"/api/teams/{teamA.Id}/tasks",
+            new CreateTaskRequest { Title = "Member task", Priority = TaskPriority.Low, AssigneeId = memberA.Id }, leadCsrf);
+        Assert.Equal(HttpStatusCode.Created, memberTaskResp.StatusCode);
+        TaskDto memberTask = (await memberTaskResp.Content.ReadFromJsonAsync<TaskDto>(JsonOptions))!;
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await PutWithCsrfAsync(leadClient, $"/api/teams/{teamA.Id}/tasks/{memberTask.Id}",
+                new UpdateTaskRequest { Title = "Escalate", Priority = TaskPriority.Low, AssigneeId = adminA.Id, RowVersion = memberTask.RowVersion }, leadCsrf)).StatusCode);
+
+        // TeamLead can edit title of unchanged Admin-assigned task (200)
+        HttpResponseMessage editAdminTaskResp = await PutWithCsrfAsync(leadClient, $"/api/teams/{teamA.Id}/tasks/{adminTask.Id}",
+            new UpdateTaskRequest { Title = "Owned by Admin v2", Priority = TaskPriority.Medium, AssigneeId = adminA.Id, RowVersion = adminTask.RowVersion }, leadCsrf);
+        Assert.Equal(HttpStatusCode.OK, editAdminTaskResp.StatusCode);
+        TaskDto editedAdminTask = (await editAdminTaskResp.Content.ReadFromJsonAsync<TaskDto>(JsonOptions))!;
+        Assert.Equal(adminA.Id, editedAdminTask.AssigneeId);
+
+        // Stale rowVersion checked BEFORE assignee validation (409, not 422)
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await PutWithCsrfAsync(leadClient, $"/api/teams/{teamA.Id}/tasks/{memberTask.Id}",
+                new UpdateTaskRequest { Title = "Stale", Priority = TaskPriority.Low, AssigneeId = adminA.Id, RowVersion = new byte[8] }, leadCsrf)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await PutWithCsrfAsync(leadClient, $"/api/teams/{teamA.Id}/tasks/{editedAdminTask.Id}",
+                new UpdateTaskRequest { Title = "Stale admin task", Priority = TaskPriority.Medium, AssigneeId = superAdmin.Id, RowVersion = new byte[8] }, leadCsrf)).StatusCode);
+
+        // TeamLead can reassign Admin-assigned task away to Member (200) or null (200)
+        HttpResponseMessage toMemberResp = await PutWithCsrfAsync(leadClient, $"/api/teams/{teamA.Id}/tasks/{editedAdminTask.Id}",
+            new UpdateTaskRequest { Title = "Now Member", Priority = TaskPriority.Medium, AssigneeId = memberA.Id, RowVersion = editedAdminTask.RowVersion }, leadCsrf);
+        Assert.Equal(HttpStatusCode.OK, toMemberResp.StatusCode);
+        TaskDto toMemberTask = (await toMemberResp.Content.ReadFromJsonAsync<TaskDto>(JsonOptions))!;
+
+        HttpResponseMessage toNullResp = await PutWithCsrfAsync(leadClient, $"/api/teams/{teamA.Id}/tasks/{toMemberTask.Id}",
+            new UpdateTaskRequest { Title = "Now Unassigned", Priority = TaskPriority.Medium, AssigneeId = null, RowVersion = toMemberTask.RowVersion }, leadCsrf);
+        Assert.Equal(HttpStatusCode.OK, toNullResp.StatusCode);
+        TaskDto toNullTask = (await toNullResp.Content.ReadFromJsonAsync<TaskDto>(JsonOptions))!;
+        Assert.Null(toNullTask.AssigneeId);
+
+        // Admin and SuperAdmin can reassign back to owning Admin (200)
+        HttpResponseMessage adminReassignResp = await PutWithCsrfAsync(adminClient, $"/api/teams/{teamA.Id}/tasks/{toNullTask.Id}",
+            new UpdateTaskRequest { Title = "Back to Admin", Priority = TaskPriority.Medium, AssigneeId = adminA.Id, RowVersion = toNullTask.RowVersion }, adminCsrf);
+        Assert.Equal(HttpStatusCode.OK, adminReassignResp.StatusCode);
+        TaskDto adminReassignedTask = (await adminReassignResp.Content.ReadFromJsonAsync<TaskDto>(JsonOptions))!;
+
+        HttpResponseMessage superToNullResp = await PutWithCsrfAsync(superClient, $"/api/teams/{teamA.Id}/tasks/{adminReassignedTask.Id}",
+            new UpdateTaskRequest { Title = "SA Unassign", Priority = TaskPriority.Medium, AssigneeId = null, RowVersion = adminReassignedTask.RowVersion }, superCsrf);
+        Assert.Equal(HttpStatusCode.OK, superToNullResp.StatusCode);
+        TaskDto superUnassignedTask = (await superToNullResp.Content.ReadFromJsonAsync<TaskDto>(JsonOptions))!;
+
+        Assert.Equal(HttpStatusCode.OK,
+            (await PutWithCsrfAsync(superClient, $"/api/teams/{teamA.Id}/tasks/{superUnassignedTask.Id}",
+                new UpdateTaskRequest { Title = "SA to Admin", Priority = TaskPriority.Medium, AssigneeId = adminA.Id, RowVersion = superUnassignedTask.RowVersion }, superCsrf)).StatusCode);
+    }
+
     private HttpClient CreateClient()
     {
         int next = Interlocked.Increment(ref _ipCounter);
@@ -629,6 +822,22 @@ public sealed class TasksIntegrationTests : IAsyncLifetime
         using IServiceScope scope = _factory.Services.CreateScope();
         AppDbContext db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         IPasswordHasher<User> hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
+
+        if (role == SystemRole.SuperAdmin)
+        {
+            User? existing = await db.Users
+                .FirstOrDefaultAsync(u => u.Role == SystemRole.SuperAdmin);
+            if (existing != null)
+            {
+                existing.PasswordHash = hasher.HashPassword(existing, password);
+                existing.IsActive = isActive;
+                existing.MustChangePassword = false;
+                existing.SecurityStamp = Guid.NewGuid();
+                await db.SaveChangesAsync();
+                scope.ServiceProvider.GetRequiredService<SecurityStampValidator>().Evict(existing.Id);
+                return existing;
+            }
+        }
 
         string prefix = emailPrefix ?? role.ToString().ToLowerInvariant();
         var user = new User

@@ -73,6 +73,11 @@ public sealed class AppDbContext : DbContext
                 .IsUnique()
                 .HasDatabaseName("UX_Users_Email");
 
+            entity.HasIndex(x => x.Role)
+                .IsUnique()
+                .HasFilter("[Role] = 'SuperAdmin'")
+                .HasDatabaseName("UX_Users_SingleSuperAdmin");
+
             entity.HasIndex(x => new { x.AdminId, x.IsActive })
                 .HasDatabaseName("IX_Users_AdminId_IsActive");
         });

@@ -155,7 +155,7 @@ builder.Services.AddSignalR()
 - `401 Unauthorized`: Invalid credentials, inactive user, or revoked `SecurityStamp`.
 - `403 Forbidden`: Policy failed (`TaskAssigneeOnly`, `AdminOrSuperAdmin`, etc.) or `PASSWORD_CHANGE_REQUIRED`.
 - `404 Not Found`: Missing resource or belongs to another Admin's scope.
-- `409 Conflict`: Stale `RowVersion`, duplicate Email/Team name, 2nd TeamLead (including SQL Server `2601`/`2627` unique-index `DbUpdateException` mapped in `GlobalExceptionHandler`), deleting a `Done` task, deactivating an Admin who still owns Teams or active Standard Users, or deactivating the last active Super Admin.
+- `409 Conflict`: Stale `RowVersion`, duplicate Email/Team name, 2nd TeamLead (including SQL Server `2601`/`2627` unique-index `DbUpdateException` mapped in `GlobalExceptionHandler`), deleting a `Done` task, deactivating an Admin who still owns Teams or active Standard Users, or deactivating the single Super Admin.
 - `422 Unprocessable Entity`: Invalid `AssigneeId` (outside Valid Assignee Pool), inactive target `adminId`, or `newPassword == currentPassword`.
 
 ### 5.3 Auth Endpoints (`AuthController`)
@@ -177,12 +177,12 @@ builder.Services.AddSignalR()
 ### 5.5 User & Team Endpoints (`UsersController`, `TeamsController`)
 - `GET /api/users?adminId={guid}` *(AdminOrSuperAdmin)* → `200`
 - `POST /api/users` *(AdminOrSuperAdmin)* → Request: `{ "email", "password", "adminId?" }` → `201`
-- `PATCH /api/users/{userId}/deactivate` *(AdminOrSuperAdmin)* → `204` *(unassigns open tasks—including across all Teams if deactivating a Super Admin—drops all memberships, kills SignalR; `409` for last active Super Admin)*
+- `PATCH /api/users/{userId}/deactivate` *(AdminOrSuperAdmin)* → `204` *(unassigns open tasks, drops all memberships, kills SignalR; `409` for single Super Admin)*
 - `POST /api/users/{userId}/reset-password` *(AdminOrSuperAdmin)* → Request: `{ "newPassword" }` → `204` *(sets `MustChangePassword = true`)*
 - `GET /api/teams` *(Authenticated)* → `200`
 - `POST /api/teams` *(AdminOrSuperAdmin)* → Request: `{ "name", "adminId?" }` → `201`
 - `GET /api/teams/{teamId}/members` *(AdminOrSuperAdmin)* → `200 [TeamMemberDto]` *(ordered `TeamLead` first, then `Email`)*
-- `GET /api/teams/{teamId}/assignees` *(TeamParticipant)* → `200 [AssigneeOptionDto]` *(active team members + owning active `Admin` + active `SuperAdmin` users; ordered `TeamLead → Member → Admin → SuperAdmin`, then `Email`)*
+- `GET /api/teams/{teamId}/assignees?forFilter={bool}` *(TeamParticipant)* → `200 [AssigneeOptionDto]` *(never includes `SuperAdmin`. Default `forFilter=false`: active team members for `Standard` callers, plus owning active `Admin` for `Admin`/`SuperAdmin` callers. `forFilter=true`: active team members plus owning active `Admin` for all team participants. Ordered `TeamLead → Member → Admin`, then `Email`)*
 - `PUT /api/teams/{teamId}/members/{userId}` *(AdminOrSuperAdmin)* → Request: `{ "role": "Member" | "TeamLead" }` → `200`
 - `DELETE /api/teams/{teamId}/members/{userId}` *(AdminOrSuperAdmin)* → `204` *(deletes membership + unassigns user's open tasks in `{teamId}` + broadcasts `TaskUpdated`)*
 

@@ -1,5 +1,6 @@
 using TMS.Api.Common.Auth;
 using TMS.Api.Common.Data;
+using TMS.Api.Common.Data.Entities;
 using TMS.Api.Common.Errors;
 using TMS.Api.DTOs.Teams;
 
@@ -26,6 +27,7 @@ public sealed class GetTeamAssigneesHandler
 
     public async Task<Result<List<AssigneeOptionDto>>> HandleAsync(
         Guid teamId,
+        bool forFilter,
         CancellationToken ct)
     {
         Result<TeamAccess> accessResult = await _teamAccessHelper.GetTeamAccessAsync(
@@ -42,10 +44,21 @@ public sealed class GetTeamAssigneesHandler
                 accessResult.Error ?? "Access denied.");
         }
 
+        if (!_currentUser.Role.HasValue)
+        {
+            return Result<List<AssigneeOptionDto>>.Fail(
+                StatusCodes.Status403Forbidden,
+                "Missing role claim.");
+        }
+
+        SystemRole role = _currentUser.Role.Value;
+        bool includeAdmin = forFilter || role == SystemRole.Admin || role == SystemRole.SuperAdmin;
+
         List<AssigneeOptionDto> assignees = await _validAssigneePool.GetAssignableUsersAsync(
             _db,
             teamId,
             accessResult.Value.Team.AdminId,
+            includeAdmin,
             ct);
 
         return Result<List<AssigneeOptionDto>>.Ok(assignees);

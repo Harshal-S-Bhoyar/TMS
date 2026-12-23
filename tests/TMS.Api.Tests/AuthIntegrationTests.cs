@@ -278,6 +278,22 @@ public sealed class AuthIntegrationTests : IAsyncLifetime
             adminId = admin.Id;
         }
 
+        if (role == SystemRole.SuperAdmin)
+        {
+            User? existing = await db.Users
+                .FirstOrDefaultAsync(u => u.Role == SystemRole.SuperAdmin);
+            if (existing != null)
+            {
+                existing.PasswordHash = hasher.HashPassword(existing, password);
+                existing.IsActive = isActive;
+                existing.MustChangePassword = mustChangePassword;
+                existing.SecurityStamp = Guid.NewGuid();
+                await db.SaveChangesAsync();
+                scope.ServiceProvider.GetRequiredService<SecurityStampValidator>().Evict(existing.Id);
+                return existing;
+            }
+        }
+
         var user = new User
         {
             Id = Guid.CreateVersion7(),
@@ -1578,12 +1594,9 @@ public sealed class AuthIntegrationTests : IAsyncLifetime
         AppDbContext db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await using var tx = await db.Database.BeginTransactionAsync();
 
-        await db.PasswordResetOtps
-            .Where(x => x.User != null && x.User.Role == SystemRole.SuperAdmin)
-            .ExecuteDeleteAsync();
         await db.Users
             .Where(x => x.Role == SystemRole.SuperAdmin)
-            .ExecuteDeleteAsync();
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.Role, SystemRole.Admin));
 
         const string weakPassword = "weakpassword";
         IConfiguration weakConfig = new ConfigurationBuilder()

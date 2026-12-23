@@ -85,12 +85,14 @@ async function invalidateOnMutationError(
   }
 }
 
-export function useTeamAssignees(teamId?: string) {
+export function useTeamAssignees(teamId?: string, forFilter = false, enabled = true) {
   const encodedTeamId = teamId ? encodeURIComponent(teamId) : "";
+  const queryString = forFilter ? "?forFilter=true" : "";
   return useQuery<AssigneeOptionDto[], ApiError>({
-    queryKey: ["team-assignees", teamId ?? ""],
-    queryFn: () => apiRequest<AssigneeOptionDto[]>(`/api/teams/${encodedTeamId}/assignees`),
-    enabled: Boolean(teamId)
+    queryKey: ["team-assignees", teamId ?? "", forFilter ? "filter" : "assign"],
+    queryFn: () =>
+      apiRequest<AssigneeOptionDto[]>(`/api/teams/${encodedTeamId}/assignees${queryString}`),
+    enabled: Boolean(teamId) && enabled
   });
 }
 

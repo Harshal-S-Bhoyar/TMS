@@ -69,7 +69,8 @@ Never break these rules. Every backend handler, query, and frontend screen must 
 * **Soft-Delete & Done Protection:**
   * Deleting a `Done` task must return `409 Conflict`.
   * Deleting non-`Done` tasks sets `DeletedAt` and `DeletedById`. Only Admin (own silo) or SuperAdmin may view Trash or Restore.
-* **Valid Assignee Pool:** A task may only be assigned to active members of that team, the team's owning Admin, or a SuperAdmin. Any other `AssigneeId` returns `422 Unprocessable Entity`.
+* **Single SuperAdmin:** SQL Server enforces at most one `SuperAdmin` row via filtered unique index `UX_Users_SingleSuperAdmin` (`WHERE [Role] = 'SuperAdmin'`).
+* **Valid Assignee Pool (Role-Scoped):** `SuperAdmin` users are never assignable (`422`) or returned by `GET /api/teams/{teamId}/assignees`. Default assignees allow active members of that team for `Standard` callers (`TeamLead` and `Member`), and add the team's active owning `Admin` for `Admin` and `SuperAdmin` callers. `?forFilter=true` returns active members and the owning `Admin` for all team participants. Any other `AssigneeId` returns `422 Unprocessable Entity`.
 * **Safe User Deactivation:** Deactivating a user must unassign their open tasks, remove team memberships, rotate `SecurityStamp`, evict `IMemoryCache`, and call `ConnectionTracker.AbortUserConnections(userId)`.
 * **Safe Admin Deactivation:** Block with `409 Conflict` if `teamCount > 0` or `activeUserCount > 0`. SuperAdmin must reassign orphaned teams and deactivate active Standard Users first.
 * **Forced Password Change:** While `MustChangePassword == true`, all non-auth endpoints return `403 Forbidden` (`PASSWORD_CHANGE_REQUIRED`).

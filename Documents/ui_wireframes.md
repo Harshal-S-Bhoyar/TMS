@@ -91,14 +91,14 @@ Step 1: Email             Step 2: Verify OTP        Step 3: New Password
 |   Admins         |--------------------------------------------------------------------------------------------------------------|
 |                  | Showing 1-4 of 15                                                                [ < Prev ]  1 / 4  [Next >]  |
 +------------------+--------------------------------------------------------------------------------------------------------------+
-* Admin filter dropdown visible to Super Admin only.
+* Admin filter dropdown visible to Super Admin only (`My Tasks` is hidden for `SuperAdmin`).
 * `Last Status Change` column format: `"<email> changed <from> → <status> at <time>"` (or `"—"` when never changed).
 ```
 
 ---
 
 ## 4. Create / Edit / Reassign Task Modal
-*`Status` is NOT editable here (strictly handled via inline `PATCH /status` by the assignee). `Assignee` dropdown lists only the Valid Assignee Pool (Team roster + owning Admin + active Super Admin).*
+*`Status` is NOT editable here (strictly handled via inline `PATCH /status` by the assignee). `Assignee` dropdown is role-scoped (`TeamLead` sees active Team roster; `Admin`/`SuperAdmin` also see owning `Admin`; `SuperAdmin` is never listed).*
 
 ```text
 +-----------------------------------------------+
@@ -161,7 +161,7 @@ Step 1: Email             Step 2: Verify OTP        Step 3: New Password
 ---
 
 ## 7. Super Admin Dashboard & Reassign Team Modal
-*Deactivate button is blocked (`409`) if `Teams Owned > 0` OR `Active Users > 0` (Super Admin must reassign all Teams and **deactivate** all active Standard Users first). Self-deactivation and deactivating the last active Super Admin are disabled/blocked (`409`).*
+*Deactivate button is blocked (`409`) if `Teams Owned > 0` OR `Active Users > 0` (Super Admin must reassign all Teams and **deactivate** all active Standard Users first). Self-deactivation and deactivating the single `SuperAdmin` are disabled/blocked (`409`).*
 
 ```text
 +------------------------------------------------------------------------------+

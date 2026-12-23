@@ -258,6 +258,11 @@ namespace TMS.Api.Common.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("UX_Users_Email");
 
+                    b.HasIndex("Role")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Users_SingleSuperAdmin")
+                        .HasFilter("[Role] = 'SuperAdmin'");
+
                     b.HasIndex("AdminId", "IsActive")
                         .HasDatabaseName("IX_Users_AdminId_IsActive");
 

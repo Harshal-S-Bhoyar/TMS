@@ -173,7 +173,7 @@ This document defines every locked feature of the **Multi-Team Task Management S
   4. Backend inserts `TaskItem` with `Status = WorkStatus.ToDo`, `AdminId = team.AdminId`, `CreatedById = currentUserId`.
   5. Backend broadcasts `TaskCreated(dto)` to SignalR group `team-{teamId}` and returns `201 Created` with full `TaskDto` (including Base64 `rowVersion`).
 * **Business rules:**
-  * **Valid Assignee Pool:** Active user in `TeamMemberships` for `{teamId}` **OR** the Team's owning `Admin` **OR** an active `SuperAdmin`. Loaded for `TeamParticipant` callers via `GET /api/teams/{teamId}/assignees` (`[{ userId, email, roleLabel }]`).
+  * **Valid Assignee Pool (Role-Scoped):** Active user in `TeamMemberships` for `{teamId}` (all callers); `Admin` and `SuperAdmin` callers may also assign the Team's active owning `Admin`. `SuperAdmin` users are **never** assignable (`422`) or returned. Loaded for `TeamParticipant` callers via `GET /api/teams/{teamId}/assignees` (`[{ userId, email, roleLabel }]`); `?forFilter=true` includes the active owning `Admin` for all team participants.
   * `Title` is required (max 200 chars); `Description` max 2000 chars.
   * Unassigned tasks (`AssigneeId = null`) are valid; their **Status** cannot be changed until assigned.
 * **Edge/error cases:**
@@ -240,11 +240,12 @@ This document defines every locked feature of the **Multi-Team Task Management S
 * **Happy path:**
   1. Bob (**Member**) is absent; **Team Lead**, **Admin**, or **Super Admin** opens Bob's task (or clicks Reassign) and selects a new assignee (e.g., Carol, or self).
   2. Frontend calls `PUT /api/teams/{teamId}/tasks/{taskId}` with the new `assigneeId` and current `rowVersion`.
-  3. Backend validates `TeamLeadOrHigher` and verifies the new `assigneeId` is in the **Valid Assignee Pool** (Team roster, owning Admin, or Super Admin).
+  3. Backend validates `TeamLeadOrHigher` and verifies the new `assigneeId` is in the caller's role-scoped **Valid Assignee Pool** (Team roster; `Admin`/`SuperAdmin` may also assign the owning `Admin`; `SuperAdmin` is never assignable).
   4. Backend updates `AssigneeId`, broadcasts `TaskUpdated(dto)` to `team-{teamId}`, and returns `200 OK`.
   5. The new assignee's UI immediately enables the **Status** dropdown for that task.
 * **Business rules:**
   * Reassignment does **not** automatically change `Status`; the new assignee changes `Status` via `PATCH /status`.
+  * Retaining an unchanged `assigneeId` on `PUT` skips Valid Assignee Pool validation so a `Team Lead` can still edit title, description, priority, or due date on an existing `Admin`-assigned task (while any changed `assigneeId` is validated against the caller's pool).
   * Supports unassigning (`assigneeId: null`).
 * **Edge/error cases:**
   * Target user is inactive or outside the Valid Assignee Pool → `422 Unprocessable Entity`.
@@ -337,7 +338,7 @@ This document defines every locked feature of the **Multi-Team Task Management S
 * **Purpose:** Safely revoke access for departing users while cleaning up active assignments and preventing orphaned teams or users (`Admin` for own scope users; `Super Admin` for any user or Admin).
 * **Happy path:**
   1. Caller sends `PATCH /api/users/{userId}/deactivate` (or `PATCH /api/super-admin/admins/{adminId}/deactivate`).
-  2. **If target is a `SuperAdmin`:** Block self-deactivation and block deactivating the last active `SuperAdmin` (`409 Conflict`). If allowed (>1 active SuperAdmin), unassign all open tasks (`Status != Done`, `DeletedAt == null`) across all Admins where `AssigneeId == userId` (keeping `Done` history).
+  2. **If target is a `SuperAdmin`:** Single `SuperAdmin` account is enforced via `UX_Users_SingleSuperAdmin`; deactivation is blocked (`409 Conflict`).
   3. **If target is an `Admin`:** Backend checks if the Admin owns **any `Teams` OR any active `Standard` `Users`**. If either count > 0, abort with `409 Conflict` (*"Reassign all teams and deactivate all active users before deactivating this Admin."*).
   4. **If target is a `Standard` user (Member / Team Lead):** Inside a single transaction:
      * Unassign all open tasks (`Status != Done` and `DeletedAt == null`) where `AssigneeId == userId` (set `AssigneeId = null`). Keep `Done` tasks intact for history.
@@ -350,16 +351,16 @@ This document defines every locked feature of the **Multi-Team Task Management S
   * Standard Users are not transferred between Admins; they are deactivated before their Admin is deactivated.
 * **Edge/error cases:**
   * Deactivating an **Admin** who still owns 1+ **Teams** or 1+ active **Standard Users** → `409 Conflict`.
-  * Deactivating the last active **Super Admin** → `409 Conflict`.
+  * Deactivating the single **Super Admin** → `409 Conflict`.
   * Deactivating an already inactive user → `204 No Content` (idempotent).
   * **Admin** attempting to deactivate a user in another Admin's scope or a **Super Admin** → `404 Not Found` / `403 Forbidden`.
 * **Must NOT do:**
   * Must NOT hard-delete rows from `Users`.
   * Must NOT clear `AssigneeId` on `Done` tasks.
-  * Must NOT leave a deactivated **Member** or **Team Lead** in `TeamMemberships`, or leave a deactivated **Super Admin** assigned to open tasks.
+  * Must NOT leave a deactivated **Member** or **Team Lead** in `TeamMemberships`.
 * **Acceptance criteria:**
   * [ ] Deactivating a Member/Team Lead immediately disconnects their SignalR session, rejects their next HTTP request with `401`, removes their `TeamMemberships`, unassigns their `ToDo`/`InProgress` tasks, and preserves their `Done` tasks.
   * [ ] Deactivating a Team Lead immediately allows the Admin to assign a new Team Lead to that Team.
-  * [ ] Deactivating a Super Admin (when >1 active) unassigns their open tasks across all Teams.
+  * [ ] Attempting to deactivate the single Super Admin returns `409 Conflict`.
   * [ ] Attempting to deactivate an Admin who still owns a Team or has active Standard Users returns `409 Conflict`.
-  * [ ] Attempting to deactivate the last active Super Admin returns `409 Conflict`.
+  * [ ] Attempting to deactivate the single **Super Admin** returns `409 Conflict`.

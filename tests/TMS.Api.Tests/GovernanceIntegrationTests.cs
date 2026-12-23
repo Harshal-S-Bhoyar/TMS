@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TMS.Api.Common.Auth;
+using SecurityStampValidator = TMS.Api.Common.Auth.SecurityStampValidator;
 using TMS.Api.Common.Data;
 using TMS.Api.Common.Data.Entities;
 using TMS.Api.Common.Email;
@@ -404,7 +405,6 @@ public sealed class GovernanceIntegrationTests : IAsyncLifetime
     public async Task Users_ResetPassword_EnforcesBoundariesAndEvictsOldCookie()
     {
         User superAdmin = await SeedUserAsync("ValidPass1!", SystemRole.SuperAdmin);
-        User otherSuperAdmin = await SeedUserAsync("ValidPass1!", SystemRole.SuperAdmin);
         User adminA = await SeedUserAsync("ValidPass1!", SystemRole.Admin);
         User adminB = await SeedUserAsync("ValidPass1!", SystemRole.Admin);
         User inactiveAdmin = await SeedUserAsync("ValidPass1!", SystemRole.Admin, isActive: false);
@@ -485,15 +485,12 @@ public sealed class GovernanceIntegrationTests : IAsyncLifetime
             (await PostWithCsrfAsync(adminAClient, $"/api/users/{leadA.Id}/reset-password",
                 new AdminResetPasswordRequest { NewPassword = "NewPass2!" }, adminACsrf)).StatusCode);
 
-        // SuperAdmin self -> 400; other SuperAdmin -> 403; inactive Admin -> 422; Standard -> 204; Admin (AdminId == null) -> 204
+        // SuperAdmin self -> 400; inactive Admin -> 422; Standard -> 204; Admin (AdminId == null) -> 204
         using HttpClient superClient = CreateClient();
         string superCsrf = await LoginAsync(superClient, superAdmin.Email, "ValidPass1!");
 
         Assert.Equal(HttpStatusCode.BadRequest,
             (await PostWithCsrfAsync(superClient, $"/api/users/{superAdmin.Id}/reset-password",
-                new AdminResetPasswordRequest { NewPassword = "NewPass1!" }, superCsrf)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden,
-            (await PostWithCsrfAsync(superClient, $"/api/users/{otherSuperAdmin.Id}/reset-password",
                 new AdminResetPasswordRequest { NewPassword = "NewPass1!" }, superCsrf)).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity,
             (await PostWithCsrfAsync(superClient, $"/api/users/{inactiveAdmin.Id}/reset-password",
@@ -818,6 +815,22 @@ public sealed class GovernanceIntegrationTests : IAsyncLifetime
         using IServiceScope scope = _factory.Services.CreateScope();
         AppDbContext db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         IPasswordHasher<User> hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<User>>();
+
+        if (role == SystemRole.SuperAdmin)
+        {
+            User? existing = await db.Users
+                .FirstOrDefaultAsync(u => u.Role == SystemRole.SuperAdmin);
+            if (existing != null)
+            {
+                existing.PasswordHash = hasher.HashPassword(existing, password);
+                existing.IsActive = isActive;
+                existing.MustChangePassword = false;
+                existing.SecurityStamp = Guid.NewGuid();
+                await db.SaveChangesAsync();
+                scope.ServiceProvider.GetRequiredService<SecurityStampValidator>().Evict(existing.Id);
+                return existing;
+            }
+        }
 
         var user = new User
         {
