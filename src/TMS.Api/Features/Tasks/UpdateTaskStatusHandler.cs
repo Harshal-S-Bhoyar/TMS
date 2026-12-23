@@ -1,10 +1,12 @@
 using System.Data;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using TMS.Api.Common.Auth;
 using TMS.Api.Common.Data;
 using TMS.Api.Common.Data.Entities;
 using TMS.Api.Common.Errors;
+using TMS.Api.Common.Realtime;
 using TMS.Api.DTOs.Tasks;
 
 namespace TMS.Api.Features.Tasks;
@@ -17,17 +19,20 @@ public sealed class UpdateTaskStatusHandler
     private readonly AppDbContext _db;
     private readonly ICurrentUser _currentUser;
     private readonly TeamAccessHelper _teamAccessHelper;
+    private readonly IHubContext<TaskHub> _hubContext;
     private readonly ILogger<UpdateTaskStatusHandler> _logger;
 
     public UpdateTaskStatusHandler(
         AppDbContext db,
         ICurrentUser currentUser,
         TeamAccessHelper teamAccessHelper,
+        IHubContext<TaskHub> hubContext,
         ILogger<UpdateTaskStatusHandler> logger)
     {
         _db = db;
         _currentUser = currentUser;
         _teamAccessHelper = teamAccessHelper;
+        _hubContext = hubContext;
         _logger = logger;
     }
 
@@ -129,6 +134,17 @@ public sealed class UpdateTaskStatusHandler
         TaskDto dto = await ProjectTaskDtoAsync(task.Id, ct);
 
         await transaction.CommitAsync(ct);
+
+        try
+        {
+            await _hubContext.Clients
+                .Group(TaskHub.TeamGroupName(teamId))
+                .SendAsync("TaskUpdated", dto, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to broadcast TaskUpdated for task {TaskId} in team {TeamId}", task.Id, teamId);
+        }
 
         _logger.LogInformation(
             "Task {TaskId} status changed from {FromStatus} to {ToStatus} by {UserId}",

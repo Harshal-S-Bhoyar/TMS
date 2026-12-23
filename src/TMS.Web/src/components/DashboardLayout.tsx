@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { HubConnection } from "@microsoft/signalr";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { safeDefaultRoute, TEAM_TASKS_ROUTE_PATTERN } from "../features/auth/AuthGuard";
@@ -6,7 +7,8 @@ import { CURRENT_USER_QUERY_KEY, useCurrentUser } from "../features/auth/useCurr
 import { useAdmins } from "../features/super-admin/useAdmins";
 import { useTeams } from "../features/teams/useTeams";
 import { parseAdminIdParam, withAdminId } from "../lib/adminFilter";
-import { apiRequest, clearCsrfTokenCache, refreshCsrfToken, type ApiError } from "../lib/apiClient";
+import { apiRequest, clearCsrfTokenCache, getCsrfToken, refreshCsrfToken, type ApiError } from "../lib/apiClient";
+import { createTaskHubConnection, type SignalRConnectionState } from "../lib/signalr";
 import type { UserDto } from "../types/api";
 import { SidebarNav } from "./SidebarNav";
 import { Badge } from "./ui/badge";
@@ -38,6 +40,101 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const { data: user } = useCurrentUser();
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  const [connectionState, setConnectionState] = useState<SignalRConnectionState>("offline");
+  const stopConnectionRef = useRef<(() => void) | null>(null);
+
+  const shouldConnect = Boolean(user && !user.mustChangePassword);
+
+  useEffect(() => {
+    if (!shouldConnect) {
+      setConnectionState("offline");
+      return;
+    }
+
+    // Per-effect lifecycle prevents a replaced StrictMode/user-switch connection from mutating state
+    const lifecycle = { active: true };
+    let activeConnection: HubConnection | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    function stopCurrent() {
+      lifecycle.active = false;
+      if (retryTimer !== null) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+      if (activeConnection) {
+        const toStop = activeConnection;
+        activeConnection = null;
+        void toStop.stop().catch((err) => {
+          console.error("Failed to stop SignalR connection", err);
+        });
+      }
+    }
+
+    stopConnectionRef.current = stopCurrent;
+
+    async function connect(attempt: number) {
+      let csrfToken: string | undefined;
+      try {
+        csrfToken = await getCsrfToken();
+      } catch (err) {
+        console.error("Failed to fetch CSRF token for SignalR negotiate", err);
+        if (lifecycle.active) {
+          setConnectionState("offline");
+        }
+        return;
+      }
+
+      if (!lifecycle.active) {
+        return;
+      }
+
+      let connection: HubConnection;
+      try {
+        connection = createTaskHubConnection({
+          queryClient,
+          onStateChange: setConnectionState,
+          isActive: () => lifecycle.active,
+          csrfToken
+        });
+      } catch (err) {
+        console.error("Failed to build SignalR connection", err);
+        setConnectionState("offline");
+        return;
+      }
+
+      activeConnection = connection;
+      try {
+        await connection.start();
+        if (lifecycle.active && connection.state === "Connected") {
+          setConnectionState("live");
+        }
+      } catch (err) {
+        if (!lifecycle.active) {
+          return;
+        }
+        console.error("SignalR initial connection failed", err);
+        setConnectionState("offline");
+        if (attempt < 3) {
+          const delayMs = Math.min(10000, 2000 * (attempt + 1));
+          retryTimer = setTimeout(() => {
+            if (lifecycle.active) {
+              void connect(attempt + 1);
+            }
+          }, delayMs);
+        }
+      }
+    }
+
+    void connect(0);
+
+    return () => {
+      stopCurrent();
+      if (stopConnectionRef.current === stopCurrent) {
+        stopConnectionRef.current = null;
+      }
+    };
+  }, [shouldConnect, user?.id, queryClient]);
 
   const isSuperAdmin = user?.role === "SuperAdmin";
   const selectedAdminId = isSuperAdmin ? parseAdminIdParam(searchParams) : undefined;
@@ -86,12 +183,18 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     navigate("/login", { replace: true });
   }
 
+  function stopSignalRConnection() {
+    stopConnectionRef.current?.();
+    stopConnectionRef.current = null;
+  }
+
   async function handleSignOut() {
     setIsSigningOut(true);
     setSignOutError(null);
     try {
-      await queryClient.cancelQueries({ queryKey: CURRENT_USER_QUERY_KEY });
+      await queryClient.cancelQueries();
       await apiRequest<void>("/api/auth/logout", { method: "POST", skipAuthRedirect: true });
+      stopSignalRConnection();
       try {
         await refreshCsrfToken();
       } catch {
@@ -101,6 +204,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     } catch (error) {
       const apiError = error as ApiError;
       if (apiError.status === 401) {
+        stopSignalRConnection();
         clearCsrfTokenCache();
         clearAndGoToLogin();
         return;
@@ -109,6 +213,16 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     } finally {
       setIsSigningOut(false);
     }
+  }
+
+  let syncBadgeVariant: "success" | "warning" | "neutral" = "neutral";
+  let syncBadgeLabel = "○ Offline";
+  if (connectionState === "live") {
+    syncBadgeVariant = "success";
+    syncBadgeLabel = "● Live Sync";
+  } else if (connectionState === "reconnecting") {
+    syncBadgeVariant = "warning";
+    syncBadgeLabel = "○ Reconnecting";
   }
 
   return (
@@ -155,6 +269,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             )}
             {user && (
               <div className="hidden items-center gap-3 sm:flex">
+                <Badge variant={syncBadgeVariant}>{syncBadgeLabel}</Badge>
                 <span className="text-sm text-[var(--md-sys-color-on-surface)]">{user.email}</span>
                 <Badge variant="primary">{getRoleLabel(user)}</Badge>
               </div>

@@ -14,10 +14,10 @@ export function Dialog({ open, onOpenChange, title, description, children }: Dia
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
-        <RadixDialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] p-6 shadow-lg focus:outline-none">
+        <RadixDialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] p-6 shadow-lg focus:outline-none">
           <div className="mb-4 flex items-start justify-between gap-4">
-            <div>
-              <RadixDialog.Title className="font-[Space_Grotesk] text-lg font-medium text-balance text-[var(--md-sys-color-on-surface)]">
+            <div className="min-w-0">
+              <RadixDialog.Title className="min-w-0 break-words font-[Space_Grotesk] text-lg font-medium text-balance text-[var(--md-sys-color-on-surface)]">
                 {title}
               </RadixDialog.Title>
               {description && (

@@ -11,6 +11,7 @@ using TMS.Api.Common.Data;
 using TMS.Api.Common.Data.Entities;
 using TMS.Api.Common.Email;
 using TMS.Api.Common.Errors;
+using TMS.Api.Common.Realtime;
 using System.Security.Claims;
 using TMS.Api.Features.Auth;
 using TMS.Api.Features.SuperAdmin;
@@ -41,7 +42,7 @@ builder.Services.AddControllersWithViews(options =>
 builder.Services.AddSignalR()
     .AddJsonProtocol(options =>
     {
-        options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter(null, allowIntegerValues: false));
     });
 
 string? connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
@@ -58,6 +59,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddSingleton<SecurityStampValidator>();
+builder.Services.AddSingleton<ConnectionTracker>();
 builder.Services.AddSingleton<OtpEmailQueue>();
 builder.Services.AddHostedService<OtpEmailWorker>();
 builder.Services.AddHttpClient<IEmailSender, BrevoEmailSender>(client =>
@@ -279,8 +281,79 @@ app.UseAuthentication();
 // Run after UseAuthentication so user-partitioned policies (auth-change-password) see NameIdentifier
 app.UseRateLimiter();
 app.UseAuthorization();
+app.Use(async (context, next) =>
+{
+    if (!context.Request.Path.StartsWithSegments("/hubs/tasks") ||
+        context.User.Identity?.IsAuthenticated != true)
+    {
+        await next();
+        return;
+    }
+
+    string? rawUserId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+    if (!Guid.TryParse(rawUserId, out Guid userId) || userId == Guid.Empty)
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        await context.Response.WriteAsJsonAsync(new Microsoft.AspNetCore.Mvc.ProblemDetails
+        {
+            Status = StatusCodes.Status401Unauthorized,
+            Title = "Authentication required."
+        });
+        return;
+    }
+
+    if (HttpMethods.IsPost(context.Request.Method))
+    {
+        Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery =
+            context.RequestServices.GetRequiredService<Microsoft.AspNetCore.Antiforgery.IAntiforgery>();
+        try
+        {
+            await antiforgery.ValidateRequestAsync(context);
+        }
+        catch (Microsoft.AspNetCore.Antiforgery.AntiforgeryValidationException)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            await context.Response.WriteAsJsonAsync(new Microsoft.AspNetCore.Mvc.ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Invalid or missing CSRF token."
+            });
+            return;
+        }
+    }
+
+    AppDbContext db = context.RequestServices.GetRequiredService<AppDbContext>();
+    SecurityStampValidator stampValidator = context.RequestServices.GetRequiredService<SecurityStampValidator>();
+    UserAuthState? state = await stampValidator.GetOrLoadAsync(db, userId, context.RequestAborted);
+    if (state == null || !state.IsActive)
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        await context.Response.WriteAsJsonAsync(new Microsoft.AspNetCore.Mvc.ProblemDetails
+        {
+            Status = StatusCodes.Status401Unauthorized,
+            Title = "Authentication required."
+        });
+        return;
+    }
+
+    if (state.MustChangePassword)
+    {
+        var problem = new Microsoft.AspNetCore.Mvc.ProblemDetails
+        {
+            Status = StatusCodes.Status403Forbidden,
+            Title = "Password change required."
+        };
+        problem.Extensions["code"] = "PASSWORD_CHANGE_REQUIRED";
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await context.Response.WriteAsJsonAsync(problem);
+        return;
+    }
+
+    await next();
+});
 app.UseAntiforgery();
 app.MapControllers();
+app.MapHub<TaskHub>("/hubs/tasks");
 
 await app.RunAsync();
 
@@ -290,7 +363,7 @@ static void ConfigureBaselineClaimPolicy(Microsoft.AspNetCore.Authorization.Auth
     policy.RequireAssertion(context =>
     {
         string? rawUserId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (!Guid.TryParse(rawUserId, out _))
+        if (!Guid.TryParse(rawUserId, out Guid userId) || userId == Guid.Empty)
         {
             return false;
         }
@@ -307,7 +380,7 @@ static void ConfigureBaselineClaimPolicy(Microsoft.AspNetCore.Authorization.Auth
         if (role == SystemRole.Standard)
         {
             string? rawAdminId = context.User.FindFirstValue(AuthClaims.AdminIdClaim);
-            if (!Guid.TryParse(rawAdminId, out _))
+            if (!Guid.TryParse(rawAdminId, out Guid adminId) || adminId == Guid.Empty)
             {
                 return false;
             }

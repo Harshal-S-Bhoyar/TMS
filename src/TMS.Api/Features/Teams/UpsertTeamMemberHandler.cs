@@ -1,4 +1,5 @@
 using System.Data;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -6,6 +7,7 @@ using TMS.Api.Common.Auth;
 using TMS.Api.Common.Data;
 using TMS.Api.Common.Data.Entities;
 using TMS.Api.Common.Errors;
+using TMS.Api.Common.Realtime;
 using TMS.Api.DTOs.Teams;
 
 namespace TMS.Api.Features.Teams;
@@ -18,15 +20,21 @@ public sealed class UpsertTeamMemberHandler
 
     private readonly AppDbContext _db;
     private readonly ICurrentUser _currentUser;
+    private readonly IHubContext<TaskHub> _hubContext;
+    private readonly ConnectionTracker _tracker;
     private readonly ILogger<UpsertTeamMemberHandler> _logger;
 
     public UpsertTeamMemberHandler(
         AppDbContext db,
         ICurrentUser currentUser,
+        IHubContext<TaskHub> hubContext,
+        ConnectionTracker tracker,
         ILogger<UpsertTeamMemberHandler> logger)
     {
         _db = db;
         _currentUser = currentUser;
+        _hubContext = hubContext;
+        _tracker = tracker;
         _logger = logger;
     }
 
@@ -132,6 +140,7 @@ public sealed class UpsertTeamMemberHandler
         TeamMembership? membership = await _db.TeamMemberships
             .FirstOrDefaultAsync(m => m.TeamId == teamId && m.UserId == userId, ct);
 
+        bool isNewMember = membership == null;
         if (membership == null)
         {
             membership = new TeamMembership
@@ -159,6 +168,45 @@ public sealed class UpsertTeamMemberHandler
             await transaction.RollbackAsync(ct);
             string conflictMessage = MapUniqueConstraintMessage(ex);
             return Result<TeamMemberDto>.Fail(StatusCodes.Status409Conflict, conflictMessage);
+        }
+
+        if (isNewMember)
+        {
+            SemaphoreSlim teamLock = _tracker.GetTeamLock(teamId);
+            await teamLock.WaitAsync(CancellationToken.None);
+            try
+            {
+                // Verify membership under the per-team lock so a concurrent removal cannot race
+                bool stillMember = await _db.TeamMemberships
+                    .AsNoTracking()
+                    .AnyAsync(m => m.TeamId == teamId && m.UserId == userId && m.Team.AdminId == team.AdminId, CancellationToken.None);
+
+                if (stillMember)
+                {
+                    string groupName = TaskHub.TeamGroupName(teamId);
+                    IReadOnlyList<string> connectionIds = _tracker.AddUserToTeam(userId, teamId);
+                    foreach (string connectionId in connectionIds)
+                    {
+                        try
+                        {
+                            await _hubContext.Groups.AddToGroupAsync(connectionId, groupName, CancellationToken.None);
+                        }
+                        catch (Exception ex)
+                        {
+                            _tracker.RemoveConnectionFromTeam(connectionId, teamId);
+                            _logger.LogError(ex, "Failed to add connection {ConnectionId} for user {UserId} to team {TeamId}", connectionId, userId, teamId);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to sync SignalR group for user {UserId} in team {TeamId}", userId, teamId);
+            }
+            finally
+            {
+                teamLock.Release();
+            }
         }
 
         _logger.LogInformation(

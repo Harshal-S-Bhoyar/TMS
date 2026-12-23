@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -862,5 +862,99 @@ describe("TaskTablePage", () => {
         rowVersion: "AQAAAAAAAAA="
       })
     );
+  });
+
+  it("opens TaskDetailModal on row click and Title button while keeping assignQuery lazy", async () => {
+    const assigneeCalls: (string | null)[] = [];
+    server.use(
+      http.get(`${API_URL}/api/teams`, () =>
+        HttpResponse.json([
+          {
+            id: "t1",
+            name: "Core Team",
+            adminId: "a1",
+            adminEmail: "admin@example.com",
+            leadUserId: "lead-1",
+            leadEmail: "lead@example.com",
+            memberCount: 2,
+            createdAt: "2026-01-01T00:00:00Z"
+          }
+        ])
+      ),
+      http.get(`${API_URL}/api/teams/t1/assignees`, ({ request }) => {
+        assigneeCalls.push(new URL(request.url).searchParams.get("forFilter"));
+        return HttpResponse.json([{ userId: "lead-1", email: "lead@example.com", roleLabel: "TeamLead" }]);
+      }),
+      http.get(`${API_URL}/api/teams/t1/tasks`, () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "task-99",
+              teamId: "t1",
+              title: "Inspect Me",
+              description: "Full task details text",
+              status: "ToDo",
+              priority: "High",
+              assigneeId: "lead-1",
+              assigneeEmail: "lead@example.com",
+              createdById: "a1",
+              createdByEmail: "admin@example.com",
+              dueDate: null,
+              createdAt: "2026-01-01T00:00:00Z",
+              updatedAt: "2026-01-02T00:00:00Z",
+              lastStatusChangedById: null,
+              lastStatusChangedByEmail: null,
+              lastStatusChangedFrom: null,
+              lastStatusChangedAt: null,
+              rowVersion: "AQAAAAAAAAA="
+            }
+          ],
+          totalCount: 1,
+          page: 1,
+          pageSize: 20,
+          statusCounts: { toDo: 1, inProgress: 0, done: 0 }
+        })
+      )
+    );
+
+    renderPage(
+      {
+        id: "lead-1",
+        email: "lead@example.com",
+        role: "Standard",
+        adminId: "a1",
+        mustChangePassword: false,
+        isTeamLead: true,
+        defaultRoute: "/team-lead"
+      },
+      "/teams/t1/tasks"
+    );
+
+    const titleBtn = await screen.findByRole("button", { name: "Inspect Me" });
+    await waitFor(() => expect(assigneeCalls).toEqual(["true"]));
+
+    // Clicking the table row itself (not just the Title button) opens TaskDetailModal
+    const row = titleBtn.closest("tr");
+    expect(row).not.toBeNull();
+    fireEvent.click(row!);
+    const rowDialog = await screen.findByRole("dialog");
+    expect(within(rowDialog).getByText("Full task details text")).toBeInTheDocument();
+    expect(assigneeCalls).toEqual(["true"]);
+
+    // Closing and clicking Edit directly opens TaskFormModal without passing through TaskDetailModal
+    fireEvent.click(within(rowDialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await waitFor(() => expect(assigneeCalls).toEqual(["true", null]));
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    // Clicking the Title button also opens TaskDetailModal, and Edit Task switches atomically to TaskFormModal
+    fireEvent.click(titleBtn);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Full task details text")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Task" }));
+    expect(await screen.findByRole("button", { name: "Save changes" })).toBeInTheDocument();
   });
 });

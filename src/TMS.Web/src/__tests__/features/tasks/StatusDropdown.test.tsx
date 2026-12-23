@@ -206,4 +206,43 @@ describe("StatusDropdown", () => {
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(patchCalls).toBe(0);
   });
+
+  it("invokes onSuccess with updated task and respects disabled prop", async () => {
+    const updatedTask = { ...makeTask("me"), status: "Done" as const, rowVersion: "AgAAAAAAAAA=" };
+    server.use(
+      http.get(`${API_URL}/api/auth/antiforgery`, () => HttpResponse.json({ token: "csrf-1" })),
+      http.patch(`${API_URL}/api/teams/t1/tasks/task-1/status`, () => HttpResponse.json(updatedTask))
+    );
+
+    const onSuccess = vi.fn();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <StatusDropdown
+          teamId="t1"
+          task={makeTask("me")}
+          currentUserId="me"
+          onError={vi.fn()}
+          onSuccess={onSuccess}
+        />
+      </QueryClientProvider>
+    );
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Status for Write docs" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Done" }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(updatedTask));
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <StatusDropdown
+          teamId="t1"
+          task={makeTask("me")}
+          currentUserId="me"
+          disabled={true}
+          onError={vi.fn()}
+        />
+      </QueryClientProvider>
+    );
+    expect(screen.getByRole("combobox", { name: "Status for Write docs" })).toBeDisabled();
+  });
 });

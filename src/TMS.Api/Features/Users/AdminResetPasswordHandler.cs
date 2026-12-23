@@ -5,6 +5,7 @@ using TMS.Api.Common.Auth;
 using TMS.Api.Common.Data;
 using TMS.Api.Common.Data.Entities;
 using TMS.Api.Common.Errors;
+using TMS.Api.Common.Realtime;
 using TMS.Api.DTOs.Users;
 using SecurityStampValidator = TMS.Api.Common.Auth.SecurityStampValidator;
 
@@ -16,6 +17,7 @@ public sealed class AdminResetPasswordHandler
     private readonly ICurrentUser _currentUser;
     private readonly IPasswordHasher<User> _passwordHasher;
     private readonly SecurityStampValidator _stampValidator;
+    private readonly ConnectionTracker _tracker;
     private readonly ILogger<AdminResetPasswordHandler> _logger;
 
     public AdminResetPasswordHandler(
@@ -23,12 +25,14 @@ public sealed class AdminResetPasswordHandler
         ICurrentUser currentUser,
         IPasswordHasher<User> passwordHasher,
         SecurityStampValidator stampValidator,
+        ConnectionTracker tracker,
         ILogger<AdminResetPasswordHandler> logger)
     {
         _db = db;
         _currentUser = currentUser;
         _passwordHasher = passwordHasher;
         _stampValidator = stampValidator;
+        _tracker = tracker;
         _logger = logger;
     }
 
@@ -141,6 +145,7 @@ public sealed class AdminResetPasswordHandler
 
         // Evict cached stamp only after commit so concurrent requests never reload stale auth state
         _stampValidator.Evict(target.Id);
+        _tracker.AbortUserConnections(target.Id);
         _logger.LogInformation("Password reset for user {TargetUserId} by {ActorUserId}", target.Id, currentUserId);
 
         return Result.Ok();

@@ -102,3 +102,66 @@ The `Users` table SHALL enforce at most one row with `Role = 'SuperAdmin'` via f
 #### Scenario: Member cannot create/edit tasks or change others' status
 - **WHEN** a `Member` opens their team's `TaskTablePage`
 - **THEN** `+ New Task` and `Edit` controls are hidden, and `StatusDropdown` is disabled on tasks not assigned to the `Member`
+
+### Requirement: Real-Time SignalR Task Hub (`/hubs/tasks`) & Revocation
+- `Program.cs` SHALL configure `AddSignalR().AddJsonProtocol(...)` with `new JsonStringEnumConverter(null, allowIntegerValues: false)`, register singleton `ConnectionTracker`, enforce CSRF on `POST` (incl. `/negotiate`) and `403 PASSWORD_CHANGE_REQUIRED` via `/hubs/tasks` middleware, reject `Guid.Empty` in `ConfigureBaselineClaimPolicy`, and map `TaskHub` at `/hubs/tasks`.
+- `ConnectionTracker` SHALL track active connections in a single lock-protected dictionary storing `(UserId, Role, Abort, TeamIds)` and provide per-team `SemaphoreSlim` locks (`GetTeamLock`), `GetUserTeamConnectionIds`, `GetNonSuperAdminTeamConnectionIds`, and `AbortAndUntrackConnection`. `AbortUserConnections` SHALL remove matching entries under lock, copy `Abort` delegates, release lock, and invoke each outside the lock in per-connection `try/catch` with `LogError`.
+- `TaskHub` (`[Authorize]`) SHALL validate non-empty `NameIdentifier`, exact-case `SystemRole`, non-empty `SecurityStamp`, and non-empty `admin_id` (required only for `SystemRole.Standard`) from `Context.User`, abort if inactive, stamp-mismatched, or `MustChangePassword == true`, perform a post-`Track` `SecurityStampValidator.GetOrLoadAsync` re-check inside `try/catch` (untracking on failure), query authorized `teamIds` with the default `"Admin"` filter active, serialize non-`SuperAdmin` group joins under `GetTeamLock(teamId)` with DB re-verification, and expose zero client-invocable methods.
+- All broadcasts/group mutations SHALL run post-commit using `CancellationToken.None`, emitting **only** the locked 3 events: `TaskCreated(TaskDto)`, `TaskUpdated(TaskDto)`, and `TaskDeleted({ taskId, teamId })`.
+  - `CreateTaskHandler` → `TaskCreated(dto)` to `team-{teamId}`.
+  - `UpdateTaskHandler` → `TaskUpdated(dto)` to `team-{teamId}`.
+  - `UpdateTaskStatusHandler` → `TaskUpdated(dto)` only when `Status` actually changed (skip no-op `200`).
+  - `RemoveTeamMemberHandler` → capture active open task IDs before `ExecuteUpdateAsync`, re-project fresh `TaskDto`s after update (when `affectedIds.Count > 0`), post-commit acquire `GetTeamLock`, re-check membership under `m.Team.AdminId == team.AdminId`, evict per-connection (aborting socket on removal failure), then broadcast `TaskUpdated(dto)`.
+  - `CreateTeamHandler` → post-commit acquire `GetTeamLock`, re-verify team ownership in DB, add owning `Admin` and active `SuperAdmin` connections to `team-{teamId}` (removing from tracker on add failure).
+  - `UpsertTeamMemberHandler` → when adding a new member, post-commit acquire `GetTeamLock`, re-verify active membership under `m.Team.AdminId == team.AdminId`, add `userId` active connections to `team-{teamId}` (removing from tracker on add failure).
+  - `ReassignOrphanedTeamHandler` → capture active open task IDs (`"SoftDelete"` and `"Admin"` filters active) before `ExecuteUpdateAsync`, re-project fresh `TaskDto`s after update, post-commit acquire `GetTeamLock`, verify ownership, evict all non-`SuperAdmin` connections per-connection (aborting on failure), add new owning `Admin` connections, release lock, then broadcast `TaskUpdated(dto)`. Soft-deleted tasks SHALL NOT be broadcast.
+  - `AuthController.Logout()` → sign out cookie and call `ConnectionTracker.AbortUserConnections(userId)` server-side.
+  - `AdminResetPasswordHandler`, `ResetPasswordHandler`, and `ChangePasswordHandler` → strictly `CommitAsync` → `_stampValidator.Evict(userId)` → `_tracker.AbortUserConnections(userId)`.
+
+#### Scenario: MustChangePassword and cross-Admin isolation enforced on /hubs/tasks
+- **WHEN** a user with `MustChangePassword == true` calls `/hubs/tasks/negotiate` or connects to `/hubs/tasks`, or `Admin` B listens while `Admin` A creates/updates a task
+- **THEN** negotiate returns `403 PASSWORD_CHANGE_REQUIRED`, the socket is aborted on connect, and `Admin` B receives zero events for `Admin` A's team
+
+#### Scenario: Team reassignment evicts old team connections without leaking soft-deleted tasks
+- **WHEN** a `SuperAdmin` reassigns a team that has both an active open task and a soft-deleted open task
+- **THEN** the old `Admin` and old members are evicted from `team-{teamId}`, the new `Admin` joins `team-{teamId}`, `TaskUpdated` is broadcast with a fresh `rowVersion` for the active task only, and no soft-deleted task is broadcast
+
+#### Scenario: Password reset, change, or logout aborts active SignalR sessions
+- **WHEN** `AdminResetPasswordHandler`, `ResetPasswordHandler`, `ChangePasswordHandler`, or `AuthController.Logout()` completes
+- **THEN** active WebSocket connections for that user are aborted server-side (and password handlers run `_stampValidator.Evict(userId)` before aborting)
+
+### Requirement: SignalR Client Sync, Badge & StrictMode Safety
+- `apiClient.ts` SHALL export `getApiBaseUrl()` and `getCsrfToken()`.
+- `src/lib/signalr.ts` SHALL connect via `withCredentials: true`, forward `X-CSRF-TOKEN` header when provided, use `.withAutomaticReconnect()`, patch `TaskUpdated` rows in-place via shared `taskCache.ts` (`compareRowVersions` returning `number | null`, reconciling + logging on `invalidRowVersion`), silently invalidate `["team-tasks", teamId]` when a row is not on the current page or filter/sort-sensitive fields changed, silently invalidate on `TaskCreated`, handle `TaskDeleted` (remove row + adjust `statusCounts` + silent invalidate), and silently invalidate `["teams"]`, `["team-tasks"]`, `["team-assignees"]`, and `CURRENT_USER_QUERY_KEY` on reconnect.
+- `DashboardLayout` SHALL connect only when `user && !user.mustChangePassword` with `useEffect` deps `[shouldConnect, user?.id, queryClient]`, use a per-effect `lifecycle = { active: true }` object for React 19 `<StrictMode>` / user-switch safety, fetch CSRF before connecting with bounded retry backoff, stop the connection **after** logout succeeds (or returns `401`) and **before** `clearAndGoToLogin()`, cancel all queries on logout, invalidate `CURRENT_USER_QUERY_KEY` on unexpected `onclose`, and render `● Live Sync`, `○ Reconnecting`, or `○ Offline` badge in the top bar.
+
+#### Scenario: Remote TaskUpdated patches row in-place without clearing filters
+- **WHEN** User B has active search/priority filters and User A updates a visible task
+- **THEN** User B's matching row and `statusCounts` update in-place with active filters preserved and zero full-table spinner
+
+#### Scenario: Out-of-order stale TaskUpdated is ignored
+- **WHEN** a `TaskUpdated` event arrives with an older Base64 `rowVersion` than the cached row
+- **THEN** the cached row is preserved unchanged
+
+### Requirement: Optimistic Status Updates with Targeted Single-Row Rollback
+- `useUpdateTaskStatus` (`StatusDropdown`) SHALL guard `if (!teamId)` and optimistically update the target row's `status` and `statusCounts` delta in `onMutate` (keeping the real `rowVersion`), storing per-query `{ queryKey, previousStatus, rowVersion }` snapshots.
+- On `onError`, it SHALL revert **only** the failing `taskId` when both `row.status === context.targetStatus` and `row.rowVersion === snapshot.rowVersion` (preserving newer SignalR updates), and invalidate `["team-tasks", teamId]` without duplicating invalidations already handled by `invalidateOnMutationError` for `403`/`404`/`409`.
+- On `onSuccess`, it SHALL patch the authoritative server `TaskDto` (via `onlyIfNewer: true`), notify optional `StatusDropdown` `onSuccess?: (task: TaskDto) => void`, and silently invalidate if any cached query uses `status` filter or `status`/`updatedAt` sort.
+- Failed updates SHALL display error text via `StatusDropdown`'s `onError` callback using the existing inline `role="alert"` banner on the page (or dialog-local `role="alert"` inside `TaskDetailModal`; no toast npm package).
+
+#### Scenario: Concurrent mutation rollback does not clobber another row
+- **WHEN** row A's optimistic status update fails with `409` while row B has a concurrent update in cache
+- **THEN** only row A reverts, row B keeps its updated status, and the inline `role="alert"` banner displays the error
+
+### Requirement: Task Details Modal (`TaskDetailModal.tsx`)
+- `Dialog` content (`src/components/ui/dialog.tsx`) SHALL include `max-h-[calc(100dvh-2rem)] overflow-y-auto` and `RadixDialog.Title` SHALL include `min-w-0 break-words`.
+- `TaskTablePage` SHALL unify modal state (`modalMode: "closed" | "detail" | "form"` + `selectedTaskSnapshot: TaskDto | null`), gate `assignQuery` on `canManageTasks && modalMode === "form"`, sync `selectedTaskSnapshot` with live `selectedTaskFromRows` via `compareRowVersions`, and guard `onStatusSuccess` with `compareRowVersions`.
+- Clicking a task row (guarded with `e.currentTarget.contains(e.target)`) or activating the native Title `<button>` (Enter/Space, with `e.stopPropagation()` on click) SHALL open `TaskDetailModal` once. `StatusDropdown` wrapper (`onClick` + `onKeyDown`) and `Edit` button SHALL call `stopPropagation()`.
+- `TaskDetailModal` SHALL display user-facing `TaskDto` fields: `title`, scrollable `whitespace-pre-wrap break-words` `description` (or `"No description provided."`), `status` (editable `StatusDropdown` with dialog-local `onError` `role="alert"` error banner for assignee, disabled when `taskMissingFromList`; read-only `Badge` otherwise), `priority`, `assigneeEmail ?? "Unassigned"`, `dueDate`, `createdByEmail`, `createdAt`, `updatedAt`, `lastStatusChangedByEmail`, `lastStatusChangedFrom`, and `lastStatusChangedAt`. Internal IDs/tokens are excluded.
+- `TaskDetailModal` SHALL scope error callbacks to the active dialog opening (`openingIdRef`) and reset error state when `open`, `task?.id`, or `isAssignee` changes.
+- Live SignalR updates SHALL refresh the open popup automatically; when `modalMode === "detail" && taskMissingFromList` (including when `tasksQuery.isError`), `TaskDetailModal` SHALL keep the last snapshot, show a warning banner, and disable `StatusDropdown` and `Edit Task`.
+- `Edit Task` SHALL render only when `canManageTasks` (`disabled={taskMissingFromList}`), atomically closing `TaskDetailModal` and opening `TaskFormModal`.
+
+#### Scenario: Assignee views full details and updates status inside modal
+- **WHEN** an assignee clicks a task row or presses Enter on its Title button
+- **THEN** `TaskDetailModal` opens showing full description, deadline, creator/createdAt, updatedAt, `lastStatusChangedByEmail`, `lastStatusChangedFrom`, `lastStatusChangedAt`, and an editable `StatusDropdown` (read-only badge for non-assignees), while clicking `StatusDropdown` or `Edit` in the table row does not open the modal

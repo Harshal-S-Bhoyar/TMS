@@ -229,4 +229,65 @@ describe("useTeamTasks hooks", () => {
     expect(requestedParams.filter((value) => value === null)).toHaveLength(2);
     expect(requestedParams.filter((value) => value === "true")).toHaveLength(2);
   });
+
+  it("optimistically updates status onMutate and rolls back only failing row on error", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get(`${API_URL}/api/auth/antiforgery`, () => HttpResponse.json({ token: "csrf-1" })),
+      http.patch(`${API_URL}/api/teams/t1/tasks/task-1/status`, async () => {
+        await gate;
+        return HttpResponse.json({ status: 409, title: "Conflict" }, { status: 409 });
+      })
+    );
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const initial = makePaged("Row 1");
+    initial.items.push({ ...initial.items[0], id: "task-2", title: "Row 2", status: "ToDo" });
+    initial.totalCount = 2;
+    initial.statusCounts = { toDo: 2, inProgress: 0, done: 0 };
+    queryClient.setQueryData(["team-tasks", "t1", { page: 1 }], initial);
+
+    const { result } = renderHook(() => useUpdateTaskStatus("t1"), {
+      wrapper: makeWrapper(queryClient)
+    });
+
+    let promise!: Promise<unknown>;
+    act(() => {
+      promise = result.current
+        .mutateAsync({
+          taskId: "task-1",
+          payload: { status: "InProgress", rowVersion: "AQAAAAAAAAA=" }
+        })
+        .catch(() => undefined);
+    });
+
+    await waitFor(() => {
+      const mid = queryClient.getQueryData<PagedTasksDto>(["team-tasks", "t1", { page: 1 }]);
+      expect(mid?.items[0].status).toBe("InProgress");
+      expect(mid?.statusCounts).toEqual({ toDo: 1, inProgress: 1, done: 0 });
+    });
+
+    // Simulate concurrent edit on row 2 while task-1 PATCH is in flight
+    act(() => {
+      const current = queryClient.getQueryData<PagedTasksDto>(["team-tasks", "t1", { page: 1 }])!;
+      queryClient.setQueryData<PagedTasksDto>(["team-tasks", "t1", { page: 1 }], {
+        ...current,
+        items: [current.items[0], { ...current.items[1], status: "Done" }],
+        statusCounts: { toDo: 0, inProgress: 1, done: 1 }
+      });
+    });
+
+    release();
+    await act(async () => {
+      await promise;
+    });
+
+    const rolledBack = queryClient.getQueryData<PagedTasksDto>(["team-tasks", "t1", { page: 1 }]);
+    expect(rolledBack?.items[0].status).toBe("ToDo");
+    expect(rolledBack?.items[1].status).toBe("Done");
+    expect(rolledBack?.statusCounts).toEqual({ toDo: 1, inProgress: 0, done: 1 });
+  });
 });
