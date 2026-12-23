@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using TMS.Api.Common.Auth;
 using TMS.Api.Common.Errors;
+using TMS.Api.Common.Realtime;
 using TMS.Api.DTOs.Auth;
 
 namespace TMS.Api.Features.Auth;
@@ -80,9 +81,15 @@ public sealed class AuthController : ApiControllerBase
     [HttpPost("logout")]
     [Authorize]
     [AllowDuringPasswordChange]
-    public async Task<IActionResult> Logout()
+    public async Task<IActionResult> Logout([FromServices] ConnectionTracker tracker)
     {
+        Guid? userId = _currentUser.UserId;
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        if (userId.HasValue)
+        {
+            tracker.AbortUserConnections(userId.Value);
+        }
+
         return NoContent();
     }
 

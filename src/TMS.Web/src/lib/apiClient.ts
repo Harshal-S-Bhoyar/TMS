@@ -40,7 +40,7 @@ export function resetApiHandlers(): void {
   unauthorizedHandler = null;
 }
 
-function getApiBaseUrl(): string {
+export function getApiBaseUrl(): string {
   const configured: string | undefined = import.meta.env.VITE_API_URL;
   if (configured && configured.trim().length > 0) {
     return configured.trim().replace(/\/+$/, "");
@@ -94,7 +94,7 @@ function startCsrfFetch(): Promise<string> {
   return pending;
 }
 
-async function getCsrfToken(): Promise<string> {
+export async function getCsrfToken(): Promise<string> {
   if (cachedCsrfToken) {
     return cachedCsrfToken;
   }

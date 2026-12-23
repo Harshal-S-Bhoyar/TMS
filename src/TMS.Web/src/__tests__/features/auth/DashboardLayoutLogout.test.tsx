@@ -3,9 +3,19 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "../../../App";
 import { clearCsrfTokenCache, resetApiHandlers } from "../../../lib/apiClient";
+
+const stopSpy = vi.fn().mockResolvedValue(undefined);
+
+vi.mock("../../../lib/signalr", () => ({
+  createTaskHubConnection: () => ({
+    state: "Connected",
+    start: vi.fn().mockResolvedValue(undefined),
+    stop: stopSpy
+  })
+}));
 
 const API_URL = "https://localhost:7001";
 const server = setupServer();
@@ -15,6 +25,7 @@ afterEach(() => {
   server.resetHandlers();
   clearCsrfTokenCache();
   resetApiHandlers();
+  stopSpy.mockClear();
 });
 afterAll(() => server.close());
 
@@ -74,12 +85,13 @@ describe("DashboardLayout Sign Out", () => {
     expect(screen.getByRole("heading", { name: "MANAGE" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "SYSTEM" })).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: /Platform/ })).toBeInTheDocument();
-    expect(screen.queryByText(/Live Sync/i)).not.toBeInTheDocument();
+    expect(await screen.findByText("● Live Sync")).toBeInTheDocument();
     expect(screen.queryByText(/Trash/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Sign Out" }));
 
     await waitFor(() => expect(screen.getByRole("heading", { name: "Sign in" })).toBeInTheDocument());
     expect(logoutCalled).toBe(true);
+    expect(stopSpy).toHaveBeenCalled();
     expect(csrfCalls).toBe(2);
     expect(queryClient.getQueryData(["currentUser"])).toBeNull();
   });
@@ -121,6 +133,7 @@ describe("DashboardLayout Sign Out", () => {
     await waitFor(() =>
       expect(screen.getByText("Could not sign out. Please try again.")).toBeInTheDocument()
     );
+    expect(stopSpy).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { name: "Admin accounts" })).toBeInTheDocument();
   });
 

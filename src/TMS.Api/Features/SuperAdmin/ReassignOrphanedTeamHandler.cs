@@ -1,11 +1,14 @@
 using System.Data;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using TMS.Api.Common.Auth;
 using TMS.Api.Common.Data;
 using TMS.Api.Common.Data.Entities;
 using TMS.Api.Common.Errors;
+using TMS.Api.Common.Realtime;
 using TMS.Api.DTOs.SuperAdmin;
+using TMS.Api.DTOs.Tasks;
 
 namespace TMS.Api.Features.SuperAdmin;
 
@@ -13,15 +16,21 @@ public sealed class ReassignOrphanedTeamHandler
 {
     private readonly AppDbContext _db;
     private readonly ICurrentUser _currentUser;
+    private readonly IHubContext<TaskHub> _hubContext;
+    private readonly ConnectionTracker _tracker;
     private readonly ILogger<ReassignOrphanedTeamHandler> _logger;
 
     public ReassignOrphanedTeamHandler(
         AppDbContext db,
         ICurrentUser currentUser,
+        IHubContext<TaskHub> hubContext,
+        ConnectionTracker tracker,
         ILogger<ReassignOrphanedTeamHandler> logger)
     {
         _db = db;
         _currentUser = currentUser;
+        _hubContext = hubContext;
+        _tracker = tracker;
         _logger = logger;
     }
 
@@ -107,6 +116,13 @@ public sealed class ReassignOrphanedTeamHandler
             .Where(m => m.TeamId == teamId)
             .ExecuteDeleteAsync(ct);
 
+        // Capture active open task IDs (SoftDelete + Admin filters active) before unassigning
+        List<Guid> affectedIds = await _db.Tasks
+            .AsNoTracking()
+            .Where(t => t.TeamId == teamId && t.Status != WorkStatus.Done && t.AssigneeId != null)
+            .Select(t => t.Id)
+            .ToListAsync(ct);
+
         // Move active and soft-deleted tasks to the new Admin scope
         int tasksReassigned = await _db.Tasks
             .IgnoreQueryFilters([AppDbContext.SoftDeleteFilter])
@@ -127,7 +143,107 @@ public sealed class ReassignOrphanedTeamHandler
                     .SetProperty(t => t.UpdatedAt, now),
                 ct);
 
+        var updatedTasks = new List<TaskDto>();
+        if (affectedIds.Count > 0)
+        {
+            updatedTasks = await _db.Tasks
+                .AsNoTracking()
+                .Where(t => affectedIds.Contains(t.Id))
+                .Select(t => new TaskDto
+                {
+                    Id = t.Id,
+                    TeamId = t.TeamId,
+                    Title = t.Title,
+                    Description = t.Description,
+                    Status = t.Status,
+                    Priority = t.Priority,
+                    AssigneeId = t.AssigneeId,
+                    AssigneeEmail = t.Assignee != null ? t.Assignee.Email : null,
+                    CreatedById = t.CreatedById,
+                    CreatedByEmail = t.CreatedBy.Email,
+                    DueDate = t.DueDate,
+                    CreatedAt = t.CreatedAt,
+                    UpdatedAt = t.UpdatedAt,
+                    LastStatusChangedById = t.LastStatusChangedById,
+                    LastStatusChangedByEmail = t.LastStatusChangedBy != null ? t.LastStatusChangedBy.Email : null,
+                    LastStatusChangedFrom = t.LastStatusChangedFrom,
+                    LastStatusChangedAt = t.LastStatusChangedAt,
+                    RowVersion = t.RowVersion
+                })
+                .ToListAsync(ct);
+        }
+
         await transaction.CommitAsync(ct);
+
+        string groupName = TaskHub.TeamGroupName(teamId);
+        bool shouldBroadcast = false;
+        SemaphoreSlim teamLock = _tracker.GetTeamLock(teamId);
+        await teamLock.WaitAsync(CancellationToken.None);
+        try
+        {
+            bool stillOwned = await _db.Teams
+                .AsNoTracking()
+                .AnyAsync(t => t.Id == teamId && t.AdminId == targetAdminId, CancellationToken.None);
+
+            if (stillOwned)
+            {
+                IReadOnlyList<string> candidateIds = _tracker.GetNonSuperAdminTeamConnectionIds(teamId);
+                foreach (string evictedId in candidateIds)
+                {
+                    try
+                    {
+                        await _hubContext.Groups.RemoveFromGroupAsync(evictedId, groupName, CancellationToken.None);
+                        _tracker.RemoveConnectionFromTeam(evictedId, teamId);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Failed to evict connection {ConnectionId} from reassigned team {TeamId}; aborting socket", evictedId, teamId);
+                        _tracker.AbortAndUntrackConnection(evictedId, teamId);
+                    }
+                }
+
+                IReadOnlyList<string> newAdminConnIds = _tracker.AddUserToTeam(targetAdminId, teamId);
+                foreach (string newAdminConnId in newAdminConnIds)
+                {
+                    try
+                    {
+                        await _hubContext.Groups.AddToGroupAsync(newAdminConnId, groupName, CancellationToken.None);
+                    }
+                    catch (Exception ex)
+                    {
+                        _tracker.RemoveConnectionFromTeam(newAdminConnId, teamId);
+                        _logger.LogError(ex, "Failed to add new Admin connection {ConnectionId} to reassigned team {TeamId}", newAdminConnId, teamId);
+                    }
+                }
+
+                shouldBroadcast = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to sync SignalR group after reassigning team {TeamId}", teamId);
+        }
+        finally
+        {
+            teamLock.Release();
+        }
+
+        if (shouldBroadcast)
+        {
+            foreach (TaskDto dto in updatedTasks)
+            {
+                try
+                {
+                    await _hubContext.Clients
+                        .Group(groupName)
+                        .SendAsync("TaskUpdated", dto, CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Failed to broadcast TaskUpdated for task {TaskId} after reassigning team {TeamId}", dto.Id, teamId);
+                }
+            }
+        }
 
         _logger.LogInformation(
             "Team {TeamId} reassigned from Admin {OldAdminId} to Admin {NewAdminId} ({TasksReassigned} tasks)",

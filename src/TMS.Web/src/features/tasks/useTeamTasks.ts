@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { apiRequest, type ApiError } from "../../lib/apiClient";
+import { applyStatusDelta, patchTaskInPagedData } from "./taskCache";
 import type {
   AssigneeOptionDto,
   CreateTaskRequest,
@@ -156,9 +157,25 @@ export function useUpdateTask(teamId?: string) {
   });
 }
 
+interface QueryStatusSnapshot {
+  queryKey: readonly unknown[];
+  previousStatus: WorkStatus;
+  rowVersion: string;
+}
+
+interface UpdateTaskStatusContext {
+  snapshots: QueryStatusSnapshot[];
+  targetStatus: WorkStatus;
+}
+
 export function useUpdateTaskStatus(teamId?: string) {
   const queryClient = useQueryClient();
-  return useMutation<TaskDto, ApiError, { taskId: string; payload: UpdateTaskStatusRequest }>({
+  return useMutation<
+    TaskDto,
+    ApiError,
+    { taskId: string; payload: UpdateTaskStatusRequest },
+    UpdateTaskStatusContext
+  >({
     mutationFn: ({ taskId, payload }) => {
       if (!teamId) {
         return Promise.reject(missingTeamIdError());
@@ -169,10 +186,131 @@ export function useUpdateTaskStatus(teamId?: string) {
         body: payload
       });
     },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["team-tasks", teamId ?? ""] });
+    onMutate: async ({ taskId, payload }) => {
+      if (!teamId) {
+        return { snapshots: [], targetStatus: payload.status };
+      }
+
+      await queryClient.cancelQueries({ queryKey: ["team-tasks", teamId] });
+
+      const queries = queryClient.getQueriesData<PagedTasksDto>({
+        queryKey: ["team-tasks", teamId]
+      });
+
+      const snapshots: QueryStatusSnapshot[] = [];
+      for (const [queryKey, data] of queries) {
+        if (!data) {
+          continue;
+        }
+
+        const existingRow = data.items.find((row) => row.id === taskId);
+        if (!existingRow) {
+          continue;
+        }
+
+        snapshots.push({
+          queryKey,
+          previousStatus: existingRow.status,
+          rowVersion: existingRow.rowVersion
+        });
+
+        const optimisticTask: TaskDto = {
+          ...existingRow,
+          status: payload.status
+        };
+
+        const patched = patchTaskInPagedData(data, optimisticTask, {
+          onlyIfNewer: false
+        });
+        queryClient.setQueryData<PagedTasksDto>(queryKey, patched.nextData);
+      }
+
+      return { snapshots, targetStatus: payload.status };
     },
-    onError: async (error) => {
+    onSuccess: async (updatedTask) => {
+      if (!teamId) {
+        return;
+      }
+
+      const queries = queryClient.getQueriesData<PagedTasksDto>({
+        queryKey: ["team-tasks", teamId]
+      });
+
+      let needsReconcile = false;
+      for (const [queryKey, data] of queries) {
+        if (data) {
+          const patched = patchTaskInPagedData(data, updatedTask, {
+            onlyIfNewer: true
+          });
+          if (patched.invalidRowVersion) {
+            console.error("Invalid rowVersion on status update response; reconciling team tasks.", {
+              taskId: updatedTask.id,
+              teamId
+            });
+            needsReconcile = true;
+          }
+          if (patched.nextData !== data) {
+            queryClient.setQueryData<PagedTasksDto>(queryKey, patched.nextData);
+          }
+        }
+
+        const filters = queryKey[2] as TaskListFilters | undefined;
+        if (
+          filters?.status !== undefined ||
+          filters?.sortBy === "status" ||
+          filters?.sortBy === "updatedAt"
+        ) {
+          needsReconcile = true;
+        }
+      }
+
+      if (needsReconcile) {
+        await queryClient.invalidateQueries({ queryKey: ["team-tasks", teamId] });
+      }
+    },
+    onError: async (error, variables, context) => {
+      if (!teamId) {
+        return;
+      }
+
+      if (context && context.snapshots.length > 0) {
+        for (const snapshot of context.snapshots) {
+          const data = queryClient.getQueryData<PagedTasksDto>(snapshot.queryKey);
+          if (!data) {
+            continue;
+          }
+
+          let reverted = false;
+          const nextItems = data.items.map((row) => {
+            // Only revert when rowVersion still matches the pre-mutation row so newer SignalR updates are kept
+            if (
+              row.id !== variables.taskId ||
+              row.status !== context.targetStatus ||
+              row.rowVersion !== snapshot.rowVersion
+            ) {
+              return row;
+            }
+            reverted = true;
+            return { ...row, status: snapshot.previousStatus };
+          });
+
+          if (reverted) {
+            queryClient.setQueryData<PagedTasksDto>(snapshot.queryKey, {
+              ...data,
+              items: nextItems,
+              statusCounts: applyStatusDelta(
+                data.statusCounts,
+                context.targetStatus,
+                snapshot.previousStatus
+              )
+            });
+          }
+        }
+      }
+
+      if (error.status !== 403 && error.status !== 404 && error.status !== 409) {
+        await queryClient.invalidateQueries({ queryKey: ["team-tasks", teamId] });
+      }
       await invalidateOnMutationError(queryClient, teamId, error);
     }
   });

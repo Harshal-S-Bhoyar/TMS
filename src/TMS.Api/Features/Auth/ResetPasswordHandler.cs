@@ -7,6 +7,7 @@ using TMS.Api.Common.Auth;
 using TMS.Api.Common.Data;
 using TMS.Api.Common.Data.Entities;
 using TMS.Api.Common.Errors;
+using TMS.Api.Common.Realtime;
 using TMS.Api.DTOs.Auth;
 using SecurityStampValidator = TMS.Api.Common.Auth.SecurityStampValidator;
 
@@ -20,17 +21,20 @@ public sealed class ResetPasswordHandler
     private readonly AppDbContext _db;
     private readonly IPasswordHasher<User> _passwordHasher;
     private readonly SecurityStampValidator _stampValidator;
+    private readonly ConnectionTracker _tracker;
     private readonly ILogger<ResetPasswordHandler> _logger;
 
     public ResetPasswordHandler(
         AppDbContext db,
         IPasswordHasher<User> passwordHasher,
         SecurityStampValidator stampValidator,
+        ConnectionTracker tracker,
         ILogger<ResetPasswordHandler> logger)
     {
         _db = db;
         _passwordHasher = passwordHasher;
         _stampValidator = stampValidator;
+        _tracker = tracker;
         _logger = logger;
     }
 
@@ -110,6 +114,7 @@ public sealed class ResetPasswordHandler
         await transaction.CommitAsync(ct);
 
         _stampValidator.Evict(user.Id);
+        _tracker.AbortUserConnections(user.Id);
         _logger.LogInformation("Password reset completed for user {UserId}", user.Id);
         return Result.Ok(StatusCodes.Status204NoContent);
     }

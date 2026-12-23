@@ -9,11 +9,13 @@ const STATUS_OPTIONS: { value: WorkStatus; label: string }[] = [
   { value: "Done", label: "Done" }
 ];
 
-export interface StatusDropdownProps {
+interface StatusDropdownProps {
   teamId: string;
   task: TaskDto;
   currentUserId: string;
   onError: (message: string) => void;
+  onSuccess?: (task: TaskDto) => void;
+  disabled?: boolean;
 }
 
 function getStatusErrorMessage(error: ApiError): string {
@@ -36,11 +38,13 @@ export function StatusDropdown({
   teamId,
   task,
   currentUserId,
-  onError
+  onError,
+  onSuccess,
+  disabled = false
 }: StatusDropdownProps) {
   const mutation = useUpdateTaskStatus(teamId);
   const isAssignee = task.assigneeId === currentUserId;
-  const isDisabled = !isAssignee || mutation.isPending;
+  const isDisabled = disabled || !isAssignee || mutation.isPending;
 
   async function handleStatusChange(nextValue: string) {
     const nextStatus = nextValue as WorkStatus;
@@ -49,15 +53,21 @@ export function StatusDropdown({
     }
 
     try {
-      await mutation.mutateAsync({
+      const updated = await mutation.mutateAsync({
         taskId: task.id,
         payload: {
           status: nextStatus,
           rowVersion: task.rowVersion
         }
       });
+      onSuccess?.(updated);
     } catch (error) {
-      onError(getStatusErrorMessage(error as ApiError));
+      if (typeof error === "object" && error !== null && "status" in error) {
+        onError(getStatusErrorMessage(error as ApiError));
+      } else {
+        console.error("Unexpected error updating task status", error);
+        onError("Could not update task status.");
+      }
     }
   }
 

@@ -16,9 +16,13 @@ import type { TaskDto, TaskPriority, TeamDto, UserDto, WorkStatus } from "../../
 import { useCurrentUser } from "../auth/useCurrentUser";
 import { useTeams } from "../teams/useTeams";
 import { buildTaskColumns } from "./taskColumns";
+import { compareRowVersions } from "./taskCache";
+import { TaskDetailModal } from "./TaskDetailModal";
 import { TaskFiltersBar } from "./TaskFiltersBar";
 import { TaskFormModal } from "./TaskFormModal";
 import { useTeamAssignees, useTeamTasks } from "./useTeamTasks";
+
+type TaskModalMode = "closed" | "detail" | "form";
 
 const features = tableFeatures({});
 const PAGE_SIZE = 20;
@@ -94,8 +98,8 @@ function TeamTasksView({
   const [myTasksOnly, setMyTasksOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [statusError, setStatusError] = useState<string | null>(null);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingTaskSnapshot, setEditingTaskSnapshot] = useState<TaskDto | null>(null);
+  const [modalMode, setModalMode] = useState<TaskModalMode>("closed");
+  const [selectedTaskSnapshot, setSelectedTaskSnapshot] = useState<TaskDto | null>(null);
 
   const activeTeam = teams.find((team) => team.id === teamId) ?? null;
   const canManageTasks =
@@ -121,11 +125,10 @@ function TeamTasksView({
   const assignQuery = useTeamAssignees(
     teamId,
     false,
-    hasUser && (isAdminOrSuperAdmin || (canManageTasks && modalOpen))
+    hasUser && (isAdminOrSuperAdmin || (canManageTasks && modalMode === "form"))
   );
   const filterOnlyQuery = useTeamAssignees(teamId, true, hasUser && !isAdminOrSuperAdmin);
   const filterAssigneesQuery = isAdminOrSuperAdmin ? assignQuery : filterOnlyQuery;
-  const modalAssigneesQuery = assignQuery;
 
   const columns = useMemo(
     () =>
@@ -133,9 +136,13 @@ function TeamTasksView({
         teamId,
         currentUserId: currentUser?.id ?? "",
         canManageTasks,
+        onOpenDetail: (task) => {
+          setSelectedTaskSnapshot(task);
+          setModalMode("detail");
+        },
         onEdit: (task) => {
-          setEditingTaskSnapshot(task);
-          setModalOpen(true);
+          setSelectedTaskSnapshot(task);
+          setModalMode("form");
         },
         onStatusError: (message) => setStatusError(message)
       }),
@@ -152,16 +159,33 @@ function TeamTasksView({
     }
   }, [tasksQuery.isPending, tasksQuery.isError, totalCount, page, totalPages]);
 
-  const editingTaskFromRows =
-    editingTaskSnapshot === null
+  const selectedTaskFromRows =
+    selectedTaskSnapshot === null
       ? null
-      : (rows.find((item) => item.id === editingTaskSnapshot.id) ?? null);
-  const editingTask = editingTaskFromRows ?? editingTaskSnapshot;
+      : (rows.find((item) => item.id === selectedTaskSnapshot.id) ?? null);
+  const selectedTask = selectedTaskFromRows ?? selectedTaskSnapshot;
   const taskMissingFromList =
-    editingTaskSnapshot !== null &&
+    selectedTaskSnapshot !== null &&
     !tasksQuery.isPending &&
-    !tasksQuery.isError &&
-    editingTaskFromRows === null;
+    selectedTaskFromRows === null;
+
+  // Keep fallback snapshot synced with live row updates before a task leaves the filtered list
+  useEffect(() => {
+    if (!selectedTaskFromRows) {
+      return;
+    }
+
+    setSelectedTaskSnapshot((prev) => {
+      if (!prev || prev.id !== selectedTaskFromRows.id) {
+        return prev;
+      }
+      const comparison = compareRowVersions(selectedTaskFromRows.rowVersion, prev.rowVersion);
+      if (comparison === null || comparison > 0) {
+        return selectedTaskFromRows;
+      }
+      return prev;
+    });
+  }, [selectedTaskFromRows]);
 
   const table = useTable({ features, data: rows, columns });
 
@@ -244,7 +268,7 @@ function TeamTasksView({
         onAssigneeChange={(val) => { setAssigneeId(val); setPage(1); }}
         onToggleMyTasks={handleToggleMyTasks}
         onClearFilters={handleClearFilters}
-        onNewTask={() => { setEditingTaskSnapshot(null); setModalOpen(true); }}
+        onNewTask={() => { setSelectedTaskSnapshot(null); setModalMode("form"); }}
       />
 
       {(tasksQuery.isPending || (tasksQuery.isFetching && rows.length === 0 && totalCount > 0)) && (
@@ -274,7 +298,17 @@ function TeamTasksView({
             </TableHeader>
             <TableBody>
               {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
+                <TableRow
+                  key={row.id}
+                  className="cursor-pointer"
+                  onClick={(event) => {
+                    if (!event.currentTarget.contains(event.target as Node)) {
+                      return;
+                    }
+                    setSelectedTaskSnapshot(row.original);
+                    setModalMode("detail");
+                  }}
+                >
                   {row.getAllCells().map((cell) => (
                     <TableCell key={cell.id}><table.FlexRender cell={cell} /></TableCell>
                   ))}
@@ -295,17 +329,51 @@ function TeamTasksView({
         </>
       )}
 
-      <TaskFormModal
-        open={modalOpen}
-        onOpenChange={setModalOpen}
+      <TaskDetailModal
+        open={modalMode === "detail"}
+        onOpenChange={(open) => {
+          if (!open) {
+            setModalMode("closed");
+          }
+        }}
         teamId={teamId}
-        task={editingTask}
-        assignees={modalAssigneesQuery.data ?? []}
-        assigneesLoading={modalAssigneesQuery.isPending}
-        assigneesError={modalAssigneesQuery.isError}
-        assigneesLoaded={modalAssigneesQuery.isSuccess}
-        onRetryAssignees={() => void modalAssigneesQuery.refetch()}
-        taskMissingFromList={taskMissingFromList}
+        task={selectedTask}
+        currentUserId={currentUser?.id ?? ""}
+        canManageTasks={canManageTasks}
+        taskMissingFromList={modalMode === "detail" && taskMissingFromList}
+        onEdit={(task) => {
+          setSelectedTaskSnapshot(task);
+          setModalMode("form");
+        }}
+        onStatusSuccess={(updated) => {
+          setSelectedTaskSnapshot((prev) => {
+            if (!prev || prev.id !== updated.id) {
+              return prev;
+            }
+            const comparison = compareRowVersions(updated.rowVersion, prev.rowVersion);
+            if (comparison === null || comparison > 0) {
+              return updated;
+            }
+            return prev;
+          });
+        }}
+      />
+
+      <TaskFormModal
+        open={modalMode === "form"}
+        onOpenChange={(open) => {
+          if (!open) {
+            setModalMode("closed");
+          }
+        }}
+        teamId={teamId}
+        task={modalMode === "form" ? selectedTask : null}
+        assignees={assignQuery.data ?? []}
+        assigneesLoading={assignQuery.isPending}
+        assigneesError={assignQuery.isError}
+        assigneesLoaded={assignQuery.isSuccess}
+        onRetryAssignees={() => void assignQuery.refetch()}
+        taskMissingFromList={modalMode === "form" && taskMissingFromList}
       />
     </section>
   );

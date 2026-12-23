@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using TMS.Api.Common.Auth;
 using TMS.Api.Common.Data;
 using TMS.Api.Common.Data.Entities;
 using TMS.Api.Common.Errors;
+using TMS.Api.Common.Realtime;
 using TMS.Api.DTOs.Teams;
 
 namespace TMS.Api.Features.Teams;
@@ -11,15 +13,21 @@ public sealed class CreateTeamHandler
 {
     private readonly AppDbContext _db;
     private readonly ICurrentUser _currentUser;
+    private readonly IHubContext<TaskHub> _hubContext;
+    private readonly ConnectionTracker _tracker;
     private readonly ILogger<CreateTeamHandler> _logger;
 
     public CreateTeamHandler(
         AppDbContext db,
         ICurrentUser currentUser,
+        IHubContext<TaskHub> hubContext,
+        ConnectionTracker tracker,
         ILogger<CreateTeamHandler> logger)
     {
         _db = db;
         _currentUser = currentUser;
+        _hubContext = hubContext;
+        _tracker = tracker;
         _logger = logger;
     }
 
@@ -90,6 +98,42 @@ public sealed class CreateTeamHandler
 
         _db.Teams.Add(team);
         await _db.SaveChangesAsync(ct);
+
+        SemaphoreSlim teamLock = _tracker.GetTeamLock(team.Id);
+        await teamLock.WaitAsync(CancellationToken.None);
+        try
+        {
+            // Verify ownership under the per-team lock so a concurrent reassignment cannot race
+            bool stillOwned = await _db.Teams
+                .AsNoTracking()
+                .AnyAsync(t => t.Id == team.Id && t.AdminId == targetAdminId, CancellationToken.None);
+
+            if (stillOwned)
+            {
+                string groupName = TaskHub.TeamGroupName(team.Id);
+                IReadOnlyList<string> connectionIds = _tracker.AddScopeConnectionsToTeam(targetAdminId, team.Id);
+                foreach (string connectionId in connectionIds)
+                {
+                    try
+                    {
+                        await _hubContext.Groups.AddToGroupAsync(connectionId, groupName, CancellationToken.None);
+                    }
+                    catch (Exception ex)
+                    {
+                        _tracker.RemoveConnectionFromTeam(connectionId, team.Id);
+                        _logger.LogError(ex, "Failed to add connection {ConnectionId} to SignalR group for team {TeamId}", connectionId, team.Id);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to sync SignalR group for newly created team {TeamId}", team.Id);
+        }
+        finally
+        {
+            teamLock.Release();
+        }
 
         _logger.LogInformation("Team {TeamId} created under Admin {AdminId}", team.Id, targetAdminId);
 

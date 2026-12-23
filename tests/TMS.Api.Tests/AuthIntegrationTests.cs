@@ -626,6 +626,7 @@ public sealed class AuthIntegrationTests : IAsyncLifetime
             testDb,
             hasher,
             stampValidator,
+            new TMS.Api.Common.Realtime.ConnectionTracker(),
             NullLogger<ChangePasswordHandler>.Instance);
 
         TMS.Api.Common.Errors.Result<AuthSessionResult> result = await handler.HandleAsync(

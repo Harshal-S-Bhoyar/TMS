@@ -4,7 +4,7 @@ import { Button } from "../../components/ui/button";
 import type { TaskDto, TaskPriority, WorkStatus } from "../../types/api";
 import { StatusDropdown } from "./StatusDropdown";
 
-function formatStatusLabel(status: WorkStatus): string {
+export function formatStatusLabel(status: WorkStatus): string {
   if (status === "ToDo") {
     return "To Do";
   }
@@ -14,7 +14,7 @@ function formatStatusLabel(status: WorkStatus): string {
   return "Done";
 }
 
-function getPriorityVariant(priority: TaskPriority): "error" | "warning" | "neutral" {
+export function getPriorityVariant(priority: TaskPriority): "error" | "warning" | "neutral" {
   if (priority === "High") {
     return "error";
   }
@@ -24,7 +24,7 @@ function getPriorityVariant(priority: TaskPriority): "error" | "warning" | "neut
   return "neutral";
 }
 
-function formatDueDate(isoString: string | null): string {
+export function formatDueDate(isoString: string | null): string {
   if (!isoString) {
     return "—";
   }
@@ -40,7 +40,24 @@ function formatDueDate(isoString: string | null): string {
   });
 }
 
-function formatStatusAttribution(task: TaskDto): string {
+export function formatDateTime(isoString: string | null): string {
+  if (!isoString) {
+    return "—";
+  }
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
+  return date.toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit"
+  });
+}
+
+export function formatStatusAttribution(task: TaskDto): string {
   if (!task.lastStatusChangedAt || !task.lastStatusChangedByEmail || !task.lastStatusChangedFrom) {
     return "—";
   }
@@ -62,6 +79,7 @@ export interface BuildTaskColumnsParams {
   teamId: string;
   currentUserId: string;
   canManageTasks: boolean;
+  onOpenDetail: (task: TaskDto) => void;
   onEdit: (task: TaskDto) => void;
   onStatusError: (message: string) => void;
 }
@@ -70,6 +88,7 @@ export function buildTaskColumns({
   teamId,
   currentUserId,
   canManageTasks,
+  onOpenDetail,
   onEdit,
   onStatusError
 }: BuildTaskColumnsParams): ColumnDef<Record<string, never>, TaskDto, unknown>[] {
@@ -79,9 +98,16 @@ export function buildTaskColumns({
       header: "Title",
       cell: ({ row }) => (
         <div className="max-w-xs">
-          <p className="truncate font-medium text-[var(--md-sys-color-on-surface)]">
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onOpenDetail(row.original);
+            }}
+            className="block max-w-full cursor-pointer truncate text-left font-medium text-[var(--md-sys-color-on-surface)] hover:text-[var(--md-sys-color-primary)] hover:underline"
+          >
             {row.original.title}
-          </p>
+          </button>
           {row.original.description && (
             <p className="truncate text-xs text-[var(--md-sys-color-on-surface-variant)]">
               {row.original.description}
@@ -94,12 +120,17 @@ export function buildTaskColumns({
       id: "status",
       header: "Status",
       cell: ({ row }) => (
-        <StatusDropdown
-          teamId={teamId}
-          task={row.original}
-          currentUserId={currentUserId}
-          onError={onStatusError}
-        />
+        <div
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          <StatusDropdown
+            teamId={teamId}
+            task={row.original}
+            currentUserId={currentUserId}
+            onError={onStatusError}
+          />
+        </div>
       )
     },
     {
@@ -145,7 +176,14 @@ export function buildTaskColumns({
       id: "actions",
       header: "Actions",
       cell: ({ row }) => (
-        <Button variant="outline" size="sm" onClick={() => onEdit(row.original)}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={(event) => {
+            event.stopPropagation();
+            onEdit(row.original);
+          }}
+        >
           Edit
         </Button>
       )
