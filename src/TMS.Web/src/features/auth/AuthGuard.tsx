@@ -4,6 +4,7 @@ import type { UserDto } from "../../types/api";
 import { useCurrentUser } from "./useCurrentUser";
 
 const VALID_DEFAULT_ROUTES = ["/super-admin", "/admin", "/team-lead", "/member"];
+export const TEAM_TASKS_ROUTE_PATTERN = /^\/teams\/[^/]+\/tasks$/;
 
 export function safeDefaultRoute(user: UserDto): string {
   if (VALID_DEFAULT_ROUTES.includes(user.defaultRoute) && isRoleAllowedForPath(user, user.defaultRoute)) {
@@ -39,6 +40,10 @@ function isRoleAllowedForPath(user: UserDto, pathname: string): boolean {
     return user.role === "Admin" || user.role === "SuperAdmin";
   }
 
+  if (TEAM_TASKS_ROUTE_PATTERN.test(pathname)) {
+    return true;
+  }
+
   if (pathname === "/team-lead") {
     return user.role === "Standard" && user.isTeamLead;
   }
@@ -66,6 +71,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
     pathname === "/super-admin" ||
     pathname === "/admin" ||
     pathname === "/teams" ||
+    TEAM_TASKS_ROUTE_PATTERN.test(pathname) ||
     pathname === "/team-lead" ||
     pathname === "/member";
 

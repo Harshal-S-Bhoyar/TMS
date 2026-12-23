@@ -131,3 +131,66 @@ export interface ResetPasswordRequest {
   resetToken: string;
   newPassword: string;
 }
+
+export interface AssigneeOptionDto {
+  userId: string;
+  email: string;
+  roleLabel: string;
+}
+
+export interface TaskStatusCountsDto {
+  toDo: number;
+  inProgress: number;
+  done: number;
+}
+
+export interface TaskDto {
+  id: string;
+  teamId: string;
+  title: string;
+  description: string | null;
+  status: WorkStatus;
+  priority: TaskPriority;
+  assigneeId: string | null;
+  assigneeEmail: string | null;
+  createdById: string;
+  createdByEmail: string;
+  dueDate: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastStatusChangedById: string | null;
+  lastStatusChangedByEmail: string | null;
+  lastStatusChangedFrom: WorkStatus | null;
+  lastStatusChangedAt: string | null;
+  rowVersion: string;
+}
+
+export interface PagedTasksDto {
+  items: TaskDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  statusCounts: TaskStatusCountsDto;
+}
+
+export interface CreateTaskRequest {
+  title: string;
+  description?: string | null;
+  priority: TaskPriority;
+  assigneeId?: string | null;
+  dueDate?: string | null;
+}
+
+export interface UpdateTaskRequest {
+  title: string;
+  description?: string | null;
+  priority: TaskPriority;
+  assigneeId?: string | null;
+  dueDate?: string | null;
+  rowVersion: string;
+}
+
+export interface UpdateTaskStatusRequest {
+  status: WorkStatus;
+  rowVersion: string;
+}

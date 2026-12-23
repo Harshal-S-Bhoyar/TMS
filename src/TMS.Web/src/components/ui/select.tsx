@@ -39,7 +39,9 @@ export function Select({
           .filter(Boolean)
           .join(" ")}
       >
-        <RadixSelect.Value placeholder={placeholder} />
+        <span className="min-w-0 truncate">
+          <RadixSelect.Value placeholder={placeholder} />
+        </span>
         <RadixSelect.Icon>
           <span className="material-symbols-rounded text-[var(--md-sys-color-on-surface-variant)]" aria-hidden="true">
             expand_more

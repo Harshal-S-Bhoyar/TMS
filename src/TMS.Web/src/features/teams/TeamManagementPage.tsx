@@ -1,7 +1,8 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ResetPasswordModal, type ResetPasswordTarget } from "../../components/ResetPasswordModal";
 import { Button } from "../../components/ui/button";
-import { Select } from "../../components/ui/select";
+import { parseAdminIdParam } from "../../lib/adminFilter";
 import { useCurrentUser } from "../auth/useCurrentUser";
 import { useAdmins } from "../super-admin/useAdmins";
 import { CreateTeamModal } from "./CreateTeamModal";
@@ -22,15 +23,15 @@ const MANAGEMENT_TABS: { id: ActiveTab; label: string }[] = [
 export function TeamManagementPage() {
   const { data: currentUser } = useCurrentUser();
   const isSuperAdmin = currentUser?.role === "SuperAdmin";
+  const [searchParams] = useSearchParams();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>("teams");
-  const [adminFilter, setAdminFilter] = useState("all");
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
   const [isCreateTeamOpen, setIsCreateTeamOpen] = useState(false);
   const [isCreateUserOpen, setIsCreateUserOpen] = useState(false);
   const [resetTarget, setResetTarget] = useState<ResetPasswordTarget | null>(null);
 
-  const selectedAdminId = isSuperAdmin && adminFilter !== "all" ? adminFilter : undefined;
+  const selectedAdminId = isSuperAdmin ? parseAdminIdParam(searchParams) : undefined;
   const adminsQuery = useAdmins(isSuperAdmin);
   const teamsQuery = useTeams(selectedAdminId);
   const usersQuery = useUsers(selectedAdminId);
@@ -42,46 +43,15 @@ export function TeamManagementPage() {
   const activeTeam =
     teams.find((team) => team.id === selectedTeamId) ?? (teams.length > 0 ? teams[0] : null);
 
-  const adminFilterOptions = [
-    { value: "all", label: "All Admins" },
-    ...admins.map((admin) => ({
-      value: admin.id,
-      label: admin.isActive ? admin.email : `${admin.email} (Inactive)`
-    }))
-  ];
-
   return (
     <section className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-medium text-balance text-[var(--md-sys-color-on-surface)]">
-            Teams &amp; users
-          </h1>
-          <p className="mt-1 text-sm text-[var(--md-sys-color-on-surface-variant)]">
-            Manage team rosters, Team Lead assignments, and Standard user accounts.
-          </p>
-        </div>
-
-        {isSuperAdmin && (
-          <div className="w-64">
-            <label
-              htmlFor="admin-scope-filter"
-              className="mb-1 block text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]"
-            >
-              Filter by Admin
-            </label>
-            <Select
-              id="admin-scope-filter"
-              ariaLabel="Filter by Admin"
-              value={adminFilter}
-              onValueChange={(value) => {
-                setAdminFilter(value);
-                setSelectedTeamId(null);
-              }}
-              options={adminFilterOptions}
-            />
-          </div>
-        )}
+      <div>
+        <h1 className="text-2xl font-medium text-balance text-[var(--md-sys-color-on-surface)]">
+          Teams &amp; users
+        </h1>
+        <p className="mt-1 text-sm text-[var(--md-sys-color-on-surface-variant)]">
+          Manage team rosters, Team Lead assignments, and Standard user accounts.
+        </p>
       </div>
 
       {isSuperAdmin && adminsQuery.isError && (
@@ -123,6 +93,7 @@ export function TeamManagementPage() {
             isPending={teamsQuery.isPending}
             isError={teamsQuery.isError}
             selectedTeamId={activeTeam?.id ?? null}
+            selectedAdminId={selectedAdminId}
             onSelectTeam={setSelectedTeamId}
             onRetry={() => void teamsQuery.refetch()}
             onCreateClick={() => setIsCreateTeamOpen(true)}

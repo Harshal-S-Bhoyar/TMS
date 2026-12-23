@@ -11,8 +11,10 @@ using TMS.Api.Common.Data;
 using TMS.Api.Common.Data.Entities;
 using TMS.Api.Common.Email;
 using TMS.Api.Common.Errors;
+using System.Security.Claims;
 using TMS.Api.Features.Auth;
 using TMS.Api.Features.SuperAdmin;
+using TMS.Api.Features.Tasks;
 using TMS.Api.Features.Teams;
 using TMS.Api.Features.Users;
 using SecurityStampValidator = TMS.Api.Common.Auth.SecurityStampValidator;
@@ -79,6 +81,13 @@ builder.Services.AddScoped<GetTeamsHandler>();
 builder.Services.AddScoped<CreateTeamHandler>();
 builder.Services.AddScoped<GetTeamMembersHandler>();
 builder.Services.AddScoped<UpsertTeamMemberHandler>();
+builder.Services.AddScoped<TeamAccessHelper>();
+builder.Services.AddScoped<ValidAssigneePool>();
+builder.Services.AddScoped<GetTeamAssigneesHandler>();
+builder.Services.AddScoped<GetTeamTasksHandler>();
+builder.Services.AddScoped<CreateTaskHandler>();
+builder.Services.AddScoped<UpdateTaskHandler>();
+builder.Services.AddScoped<UpdateTaskStatusHandler>();
 builder.Services.AddScoped<RemoveTeamMemberHandler>();
 
 builder.Services.AddHttpContextAccessor();
@@ -205,6 +214,9 @@ builder.Services.AddAuthorization(options =>
     {
         policy.RequireRole(nameof(SystemRole.Admin), nameof(SystemRole.SuperAdmin));
     });
+    options.AddPolicy(Policies.TeamParticipant, ConfigureBaselineClaimPolicy);
+    options.AddPolicy(Policies.TeamLeadOrHigher, ConfigureBaselineClaimPolicy);
+    options.AddPolicy(Policies.TaskAssigneeOnly, ConfigureBaselineClaimPolicy);
 });
 
 builder.Services.AddAntiforgery(options =>
@@ -271,6 +283,39 @@ app.UseAntiforgery();
 app.MapControllers();
 
 await app.RunAsync();
+
+static void ConfigureBaselineClaimPolicy(Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder policy)
+{
+    policy.RequireAuthenticatedUser();
+    policy.RequireAssertion(context =>
+    {
+        string? rawUserId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(rawUserId, out _))
+        {
+            return false;
+        }
+
+        string? rawRole = context.User.FindFirstValue(ClaimTypes.Role);
+        if (!Enum.TryParse<SystemRole>(rawRole, out SystemRole role) ||
+            !Enum.IsDefined(role) ||
+            !string.Equals(role.ToString(), rawRole, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        // Admin has AdminId == null and no admin_id claim; only Standard requires admin_id
+        if (role == SystemRole.Standard)
+        {
+            string? rawAdminId = context.User.FindFirstValue(AuthClaims.AdminIdClaim);
+            if (!Guid.TryParse(rawAdminId, out _))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    });
+}
 
 // Dev-only allowlisted .env loader: fills unset Brevo keys without overriding env vars/user-secrets or logging raw lines
 static void LoadDevBrevoEnvFile(ConfigurationManager configuration, string contentRootPath)

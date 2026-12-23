@@ -1,0 +1,156 @@
+import type { ColumnDef } from "@tanstack/react-table";
+import { Badge } from "../../components/ui/badge";
+import { Button } from "../../components/ui/button";
+import type { TaskDto, TaskPriority, WorkStatus } from "../../types/api";
+import { StatusDropdown } from "./StatusDropdown";
+
+function formatStatusLabel(status: WorkStatus): string {
+  if (status === "ToDo") {
+    return "To Do";
+  }
+  if (status === "InProgress") {
+    return "In Progress";
+  }
+  return "Done";
+}
+
+function getPriorityVariant(priority: TaskPriority): "error" | "warning" | "neutral" {
+  if (priority === "High") {
+    return "error";
+  }
+  if (priority === "Medium") {
+    return "warning";
+  }
+  return "neutral";
+}
+
+function formatDueDate(isoString: string | null): string {
+  if (!isoString) {
+    return "—";
+  }
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) {
+    return "—";
+  }
+  return date.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC"
+  });
+}
+
+function formatStatusAttribution(task: TaskDto): string {
+  if (!task.lastStatusChangedAt || !task.lastStatusChangedByEmail || !task.lastStatusChangedFrom) {
+    return "—";
+  }
+  const date = new Date(task.lastStatusChangedAt);
+  const timeText = Number.isNaN(date.getTime())
+    ? task.lastStatusChangedAt
+    : date.toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit"
+      });
+  const fromLabel = formatStatusLabel(task.lastStatusChangedFrom);
+  const toLabel = formatStatusLabel(task.status);
+  return `${task.lastStatusChangedByEmail} changed ${fromLabel} → ${toLabel} at ${timeText}`;
+}
+
+export interface BuildTaskColumnsParams {
+  teamId: string;
+  currentUserId: string;
+  canManageTasks: boolean;
+  onEdit: (task: TaskDto) => void;
+  onStatusError: (message: string) => void;
+}
+
+export function buildTaskColumns({
+  teamId,
+  currentUserId,
+  canManageTasks,
+  onEdit,
+  onStatusError
+}: BuildTaskColumnsParams): ColumnDef<Record<string, never>, TaskDto, unknown>[] {
+  const columns: ColumnDef<Record<string, never>, TaskDto, unknown>[] = [
+    {
+      id: "title",
+      header: "Title",
+      cell: ({ row }) => (
+        <div className="max-w-xs">
+          <p className="truncate font-medium text-[var(--md-sys-color-on-surface)]">
+            {row.original.title}
+          </p>
+          {row.original.description && (
+            <p className="truncate text-xs text-[var(--md-sys-color-on-surface-variant)]">
+              {row.original.description}
+            </p>
+          )}
+        </div>
+      )
+    },
+    {
+      id: "status",
+      header: "Status",
+      cell: ({ row }) => (
+        <StatusDropdown
+          teamId={teamId}
+          task={row.original}
+          currentUserId={currentUserId}
+          onError={onStatusError}
+        />
+      )
+    },
+    {
+      id: "priority",
+      header: "Priority",
+      cell: ({ row }) => (
+        <Badge variant={getPriorityVariant(row.original.priority)}>
+          {row.original.priority}
+        </Badge>
+      )
+    },
+    {
+      id: "assignee",
+      header: "Assignee",
+      cell: ({ row }) => (
+        <span className="text-sm text-[var(--md-sys-color-on-surface)]">
+          {row.original.assigneeEmail ?? "Unassigned"}
+        </span>
+      )
+    },
+    {
+      id: "dueDate",
+      header: "Due Date",
+      cell: ({ row }) => (
+        <span className="whitespace-nowrap text-sm tabular-nums text-[var(--md-sys-color-on-surface)]">
+          {formatDueDate(row.original.dueDate)}
+        </span>
+      )
+    },
+    {
+      id: "lastStatusChange",
+      header: "Last Status Change",
+      cell: ({ row }) => (
+        <span className="text-xs text-[var(--md-sys-color-on-surface-variant)]">
+          {formatStatusAttribution(row.original)}
+        </span>
+      )
+    }
+  ];
+
+  if (canManageTasks) {
+    columns.push({
+      id: "actions",
+      header: "Actions",
+      cell: ({ row }) => (
+        <Button variant="outline" size="sm" onClick={() => onEdit(row.original)}>
+          Edit
+        </Button>
+      )
+    });
+  }
+
+  return columns;
+}

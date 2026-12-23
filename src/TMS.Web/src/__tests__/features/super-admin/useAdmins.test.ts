@@ -66,5 +66,7 @@ describe("useAdmins hooks", () => {
     expect(spy).toHaveBeenCalledWith({ queryKey: ["admins"] });
     expect(spy).toHaveBeenCalledWith({ queryKey: ["team-members", "t1"] });
     expect(spy).toHaveBeenCalledWith({ queryKey: ["users"] });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["team-tasks", "t1"] });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["team-assignees", "t1"] });
   });
 });

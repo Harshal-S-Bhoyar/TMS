@@ -6,11 +6,11 @@ Scope:
 - **Includes:** `AddTaskLastStatusChange` migration on `Tasks`; `TeamParticipant`, `TeamLeadOrHigher`, and `TaskAssigneeOnly` baseline claim policies plus `TeamAccessHelper` (`404` missing/cross-Admin, `403` in-scope denial); `ValidAssigneePool` helper; `GET /api/teams/{teamId}/assignees`; `TasksController` (`GET`, `POST`, `PUT`, `PATCH /status`) with `RowVersion` concurrency and whole-team `statusCounts`; existing multi-`SuperAdmin` schema unchanged; left-sidebar `DashboardLayout` rebuild with `SidebarNav.tsx`; `StandardWorkspace.tsx` and `StandardWorkspace.test.tsx` deleted; Unified Task Hub (`TaskTablePage`, `TaskFiltersBar`, `TaskFormModal`, `StatusDropdown`, `useTeamTasks`) using TanStack Table v9; `SchemaAndFilterTests` and `TeamManagementPage.test.tsx` updates; doc sync.
 - **Excludes:** Phase 4 (SignalR `/hubs/tasks`, `TaskHub`, `ConnectionTracker`, `signalr.ts`, `Live Sync` badge, `onMutate` optimistic rollback), Phase 5 (`DELETE /api/teams/{teamId}/tasks/{taskId}`, Trash, Restore, `DeactivateUser`, `DeactivateAdmin`), Phase 6 covering-index `INCLUDE` tuning, and any new npm or NuGet packages.
 
-- [ ] G1: Root solution (`TMS.slnx`), API, and test projects compile on .NET 10 with zero errors
+- [x] G1: Root solution (`TMS.slnx`), API, and test projects compile on .NET 10 with zero errors
   CHECK: dotnet build TMS.slnx --nologo
   EXPECT: /0 Error\(s\)/
 
-- [ ] G2: Backend xUnit suite (`AntiforgeryFilterTests`, `SchemaAndFilterTests`, `AuthIntegrationTests`, `GovernanceIntegrationTests`, `TasksIntegrationTests`) passes against local `TMS_Test`
+- [x] G2: Backend xUnit suite (`AntiforgeryFilterTests`, `SchemaAndFilterTests`, `AuthIntegrationTests`, `GovernanceIntegrationTests`, `TasksIntegrationTests`) passes against local `TMS_Test`
   - Prerequisite: `G1` built first; local SQL Server `localhost` reachable with migration `AddTaskLastStatusChange` adding `LastStatusChangedById` (FK `Users`, `Restrict`, filtered index `IX_Tasks_LastStatusChangedById`), `LastStatusChangedAt` (`DateTimeOffset?`), and `LastStatusChangedFrom` (`nvarchar(32)` nullable) to `Tasks`.
   - Baseline policies & claim check: `TeamParticipant`, `TeamLeadOrHigher`, and `TaskAssigneeOnly` require valid `NameIdentifier` and `Role` claims, and require `admin_id` claim **only when `Role == SystemRole.Standard`** (`Admin` has `AdminId == null` and no `admin_id` claim; `CurrentUser.AdminId` returns `UserId` for `Admin`). Missing/invalid claims return `403`; unauthenticated requests return `401`.
   - `404` vs `403` precedence (team-level first, then task-level): (1) missing or cross-Admin `teamId` returns `404` across all task and assignee endpoints; (2) for an in-scope team, non-member `Standard` callers and `Member` write attempts receive `403` before task lookup; (3) for authorized team participants, missing/soft-deleted/wrong-team `taskId` returns `404`; (4) on `PATCH /status`, unassigned tasks and non-assignees (including `TeamLead`, `Admin`, and `SuperAdmin`) receive `403`.
@@ -23,12 +23,12 @@ Scope:
   CHECK: node -e "const cp=require('child_process');const bs=String.fromCharCode(92);const out=cp.execSync('dotnet test TMS.slnx --nologo --no-build --verbosity normal',{encoding:'utf8'});process.stdout.write(out);const req=['AntiforgeryFilterTests','SchemaAndFilterTests','AuthIntegrationTests','GovernanceIntegrationTests','TasksIntegrationTests'];const missing=req.filter(c=>!new RegExp('Passed'+bs+'s+['+bs+'w.]*'+c+bs+'.').test(out));if(!/Test Run Successful\./.test(out)||/\bFailed:\s+[1-9]/.test(out)||/\bSkipped:\s+[1-9]/.test(out)||missing.length){console.error('Missing/failed classes:',missing);process.exit(1);}console.log('BACKEND_PHASE3_TESTS_VERIFIED');"
   EXPECT: BACKEND_PHASE3_TESTS_VERIFIED
 
-- [ ] G3: Frontend TypeScript type-check passes with zero errors (`src/TMS.Web`)
+- [x] G3: Frontend TypeScript type-check passes with zero errors (`src/TMS.Web`)
   CHECK: node -e "const cp=require('child_process');cp.execSync('npx tsc --noEmit',{stdio:'inherit'});console.log('TYPECHECK_VERIFIED');"
   EXPECT: TYPECHECK_VERIFIED
   CWD: src/TMS.Web
 
-- [ ] G4: Frontend Vitest + RTL + MSW v2 tests pass across all Phase 1/2 suites and new Phase 3 task hub & sidebar suites (17 suites; `StandardWorkspace.tsx` and `StandardWorkspace.test.tsx` deleted)
+- [x] G4: Frontend Vitest + RTL + MSW v2 tests pass across all Phase 1/2 suites and new Phase 3 task hub & sidebar suites (17 suites; `StandardWorkspace.tsx` and `StandardWorkspace.test.tsx` deleted)
   - Updated existing suites: `DashboardLayoutLogout.test.tsx` (left sidebar + `SidebarNav` + `GET /api/teams` mock), `AuthGuard.test.tsx` (`/teams/:teamId/tasks` route), and `TeamManagementPage.test.tsx` (`<MemoryRouter>`, UUID fixtures, `?adminId=...` URL scoping, removed local `"Filter by Admin"` assertion).
   - New suites: `useTeamTasks.test.ts`, `TaskTablePage.test.tsx`, `TaskFormModal.test.tsx`, and `StatusDropdown.test.tsx`.
   - `DashboardLayout` + `SidebarNav`: renders left sidebar `TEAMS` list linking to `/teams/:teamId/tasks`, `MANAGE` (`Teams & Users`) for `Admin`/`SuperAdmin`, `SYSTEM` (`Admins`) for `SuperAdmin`, and top-bar `Admin` filter dropdown for `SuperAdmin` only (`"all"` sentinel → `undefined`). No `Live Sync` badge and no `Trash` nav item.
@@ -41,7 +41,7 @@ Scope:
   EXPECT: FRONTEND_PHASE3_TESTS_VERIFIED
   CWD: src/TMS.Web
 
-- [ ] G5: Frontend production Vite build succeeds and built `dist/` retains Brand Kit tokens/fonts
+- [x] G5: Frontend production Vite build succeeds and built `dist/` retains Brand Kit tokens/fonts
   CHECK: node -e "const fs=require('fs'),path=require('path'),cp=require('child_process');cp.execSync('npm run build',{stdio:'inherit'});const html=fs.readFileSync('dist/index.html','utf8');const cssDir='dist/assets';const cssFiles=fs.readdirSync(cssDir).filter(f=>f.endsWith('.css')).map(f=>fs.readFileSync(path.join(cssDir,f),'utf8')).join('\n');if(!html.includes('Space+Grotesk')||!html.includes('Inter')||!html.includes('Material+Symbols+Rounded')||!cssFiles.includes('--md-sys-color-primary'))process.exit(1);console.log('BRAND_KIT_VERIFIED');"
   EXPECT: BRAND_KIT_VERIFIED
   CWD: src/TMS.Web
@@ -54,7 +54,7 @@ Scope:
   - `Member` (in `Team B` and `Team C` only) lands on `/member`, sees `Team B` and `Team C` in sidebar (never `Team A`), sees no `+ New Task` / `Edit`, can update status ONLY on own assigned tasks, and sees status change attribution after reload/refetch.
   - Stale `rowVersion` edit/status update displays `409 Conflict` message in an inline alert banner and refreshes the task list.
 
-- [ ] G7: Scope boundaries, dependency allowlist/blocklist, and static hygiene check
+- [x] G7: Scope boundaries, dependency allowlist/blocklist, and static hygiene check
   - Verifies excluded Phase 4/5 files do not exist (`TaskHub.cs`, `ConnectionTracker.cs`, `signalr.ts`, `DeleteTaskHandler.cs`, `GetTaskTrashHandler.cs`, `RestoreTaskHandler.cs`, `DeactivateUserHandler.cs`, `DeactivateAdminHandler.cs`, `TrashPage.tsx`), forbidden npm packages are absent (blocklist check), NuGet `PackageReference` count in `src/TMS.Api/TMS.Api.csproj` equals `2`, and zero `localStorage`/`sessionStorage`/`console.log`/`animate-in` appear in non-test `src/TMS.Web/src`.
   CHECK: node -e "const fs=require('fs'),path=require('path');const present=['src/TMS.Api/Common/Realtime/TaskHub.cs','src/TMS.Api/Common/Realtime/ConnectionTracker.cs','src/TMS.Web/src/lib/signalr.ts','src/TMS.Api/Features/Tasks/DeleteTaskHandler.cs','src/TMS.Api/Features/Tasks/GetTaskTrashHandler.cs','src/TMS.Api/Features/Tasks/RestoreTaskHandler.cs','src/TMS.Api/Features/Users/DeactivateUserHandler.cs','src/TMS.Api/Features/SuperAdmin/DeactivateAdminHandler.cs','src/TMS.Web/src/features/tasks/TrashPage.tsx'].filter(p=>fs.existsSync(p));const pkg=JSON.parse(fs.readFileSync('src/TMS.Web/package.json','utf8'));const deps=Object.keys({...pkg.dependencies,...pkg.devDependencies});const forbidden=['class-variance-authority','clsx','tailwind-merge','lucide-react','framer-motion','zod','react-hook-form','formik','axios','redux','zustand','jotai'];const badDeps=forbidden.filter(d=>deps.includes(d));const csproj=fs.readFileSync('src/TMS.Api/TMS.Api.csproj','utf8');const pkgCount=(csproj.match(/<PackageReference\b/g)||[]).length;const hits=[];function walk(d){for(const e of fs.readdirSync(d,{withFileTypes:true})){if(e.name==='__tests__')continue;const p=path.join(d,e.name);if(e.isDirectory())walk(p);else if(/\.(ts|tsx)$/.test(e.name)){const t=fs.readFileSync(p,'utf8');if(/\b(localStorage|sessionStorage|console\.log|animate-in)\b/.test(t))hits.push(p);}}}walk('src/TMS.Web/src');if(present.length||badDeps.length||pkgCount!==2||hits.length){console.error({present,badDeps,pkgCount,hits});process.exit(1);}console.log('PHASE3_HYGIENE_VERIFIED');"
   EXPECT: PHASE3_HYGIENE_VERIFIED

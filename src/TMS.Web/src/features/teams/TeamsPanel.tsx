@@ -1,5 +1,7 @@
+import { Link } from "react-router-dom";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
+import { withAdminId } from "../../lib/adminFilter";
 import type { TeamDto } from "../../types/api";
 
 export interface TeamsPanelProps {
@@ -7,6 +9,7 @@ export interface TeamsPanelProps {
   isPending: boolean;
   isError: boolean;
   selectedTeamId: string | null;
+  selectedAdminId?: string;
   onSelectTeam: (teamId: string) => void;
   onRetry: () => void;
   onCreateClick: () => void;
@@ -17,6 +20,7 @@ export function TeamsPanel({
   isPending,
   isError,
   selectedTeamId,
+  selectedAdminId,
   onSelectTeam,
   onRetry,
   onCreateClick
@@ -78,6 +82,15 @@ export function TeamsPanel({
                     Lead: {team.leadEmail ?? "Unassigned"}
                   </p>
                 </button>
+                <div className="mt-1 px-1">
+                  <Link
+                    to={withAdminId(`/teams/${team.id}/tasks`, selectedAdminId)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[var(--md-sys-color-primary)] hover:underline"
+                  >
+                    <span className="material-symbols-rounded text-sm" aria-hidden="true">task_alt</span>
+                    View tasks
+                  </Link>
+                </div>
               </li>
             );
           })}
