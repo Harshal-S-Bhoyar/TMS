@@ -97,6 +97,16 @@ namespace TMS.Api.Common.Data.Migrations
                     b.Property<DateTimeOffset?>("DueDate")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTimeOffset?>("LastStatusChangedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("LastStatusChangedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("LastStatusChangedFrom")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
                     b.Property<string>("Priority")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -131,6 +141,10 @@ namespace TMS.Api.Common.Data.Migrations
                     b.HasIndex("CreatedById");
 
                     b.HasIndex("DeletedById");
+
+                    b.HasIndex("LastStatusChangedById")
+                        .HasDatabaseName("IX_Tasks_LastStatusChangedById")
+                        .HasFilter("[LastStatusChangedById] IS NOT NULL");
 
                     b.HasIndex("TeamId");
 
@@ -285,6 +299,11 @@ namespace TMS.Api.Common.Data.Migrations
                         .HasForeignKey("DeletedById")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("TMS.Api.Common.Data.Entities.User", "LastStatusChangedBy")
+                        .WithMany()
+                        .HasForeignKey("LastStatusChangedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("TMS.Api.Common.Data.Entities.Team", "Team")
                         .WithMany("Tasks")
                         .HasForeignKey("TeamId")
@@ -298,6 +317,8 @@ namespace TMS.Api.Common.Data.Migrations
                     b.Navigation("CreatedBy");
 
                     b.Navigation("DeletedBy");
+
+                    b.Navigation("LastStatusChangedBy");
 
                     b.Navigation("Team");
                 });
