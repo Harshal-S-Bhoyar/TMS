@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
+import { MemoryRouter } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { CURRENT_USER_QUERY_KEY } from "../../../features/auth/useCurrentUser";
 import { TeamManagementPage } from "../../../features/teams/TeamManagementPage";
@@ -18,7 +19,7 @@ afterEach(() => {
 });
 afterAll(() => server.close());
 
-function renderAsRole(role: "Admin" | "SuperAdmin") {
+function renderAsRole(role: "Admin" | "SuperAdmin", initialEntry = "/teams") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   queryClient.setQueryData(CURRENT_USER_QUERY_KEY, {
     id: role === "SuperAdmin" ? "sa1" : "a1",
@@ -32,7 +33,9 @@ function renderAsRole(role: "Admin" | "SuperAdmin") {
 
   render(
     <QueryClientProvider client={queryClient}>
-      <TeamManagementPage />
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <TeamManagementPage />
+      </MemoryRouter>
     </QueryClientProvider>
   );
 }
@@ -340,28 +343,30 @@ describe("TeamManagementPage", () => {
     expect(screen.queryByRole("option", { name: "notstd@example.com" })).not.toBeInTheDocument();
   });
 
-  it("supports SuperAdmin Admin-scope filter, Admin column, and Owning Admin selector in create modals", async () => {
+  it("supports SuperAdmin URL ?adminId filtering, Admin column, and Owning Admin selector in create modals", async () => {
+    const admin1Id = "00000000-0000-4000-8000-0000000000a1";
+    const admin2Id = "00000000-0000-4000-8000-0000000000a2";
     const requestedTeamUrls: string[] = [];
     const requestedUserUrls: string[] = [];
 
     server.use(
       http.get(`${API_URL}/api/super-admin/admins`, () =>
         HttpResponse.json([
-          { id: "a1", email: "admin1@example.com", isActive: true, teamCount: 1, activeUserCount: 1, createdAt: "2026-01-01T00:00:00Z" },
-          { id: "a2", email: "admin2@example.com", isActive: true, teamCount: 1, activeUserCount: 1, createdAt: "2026-01-01T00:00:00Z" }
+          { id: admin1Id, email: "admin1@example.com", isActive: true, teamCount: 1, activeUserCount: 1, createdAt: "2026-01-01T00:00:00Z" },
+          { id: admin2Id, email: "admin2@example.com", isActive: true, teamCount: 1, activeUserCount: 1, createdAt: "2026-01-01T00:00:00Z" }
         ])
       ),
       http.get(`${API_URL}/api/teams`, ({ request }) => {
         requestedTeamUrls.push(request.url);
         const adminId = new URL(request.url).searchParams.get("adminId");
-        if (adminId === "a2") {
+        if (adminId === admin2Id) {
           return HttpResponse.json([
-            { id: "t2", name: "Beta Team", adminId: "a2", adminEmail: "admin2@example.com", leadUserId: null, leadEmail: null, memberCount: 0, createdAt: "2026-01-01T00:00:00Z" }
+            { id: "t2", name: "Beta Team", adminId: admin2Id, adminEmail: "admin2@example.com", leadUserId: null, leadEmail: null, memberCount: 0, createdAt: "2026-01-01T00:00:00Z" }
           ]);
         }
         return HttpResponse.json([
-          { id: "t1", name: "Alpha Team", adminId: "a1", adminEmail: "admin1@example.com", leadUserId: null, leadEmail: null, memberCount: 0, createdAt: "2026-01-01T00:00:00Z" },
-          { id: "t2", name: "Beta Team", adminId: "a2", adminEmail: "admin2@example.com", leadUserId: null, leadEmail: null, memberCount: 0, createdAt: "2026-01-01T00:00:00Z" }
+          { id: "t1", name: "Alpha Team", adminId: admin1Id, adminEmail: "admin1@example.com", leadUserId: null, leadEmail: null, memberCount: 0, createdAt: "2026-01-01T00:00:00Z" },
+          { id: "t2", name: "Beta Team", adminId: admin2Id, adminEmail: "admin2@example.com", leadUserId: null, leadEmail: null, memberCount: 0, createdAt: "2026-01-01T00:00:00Z" }
         ]);
       }),
       http.get(`${API_URL}/api/teams/t1/members`, () => HttpResponse.json([])),
@@ -369,27 +374,27 @@ describe("TeamManagementPage", () => {
       http.get(`${API_URL}/api/users`, ({ request }) => {
         requestedUserUrls.push(request.url);
         const adminId = new URL(request.url).searchParams.get("adminId");
-        if (adminId === "a2") {
+        if (adminId === admin2Id) {
           return HttpResponse.json([
-            { id: "u2", email: "u2@example.com", role: "Standard", adminId: "a2", adminEmail: "admin2@example.com", isActive: true, mustChangePassword: false, isTeamLead: false, createdAt: "2026-01-01T00:00:00Z" }
+            { id: "u2", email: "u2@example.com", role: "Standard", adminId: admin2Id, adminEmail: "admin2@example.com", isActive: true, mustChangePassword: false, isTeamLead: false, createdAt: "2026-01-01T00:00:00Z" }
           ]);
         }
         return HttpResponse.json([
-          { id: "u1", email: "u1@example.com", role: "Standard", adminId: "a1", adminEmail: "admin1@example.com", isActive: true, mustChangePassword: false, isTeamLead: false, createdAt: "2026-01-01T00:00:00Z" },
-          { id: "u2", email: "u2@example.com", role: "Standard", adminId: "a2", adminEmail: "admin2@example.com", isActive: true, mustChangePassword: false, isTeamLead: false, createdAt: "2026-01-01T00:00:00Z" }
+          { id: "u1", email: "u1@example.com", role: "Standard", adminId: admin1Id, adminEmail: "admin1@example.com", isActive: true, mustChangePassword: false, isTeamLead: false, createdAt: "2026-01-01T00:00:00Z" },
+          { id: "u2", email: "u2@example.com", role: "Standard", adminId: admin2Id, adminEmail: "admin2@example.com", isActive: true, mustChangePassword: false, isTeamLead: false, createdAt: "2026-01-01T00:00:00Z" }
         ]);
       })
     );
 
-    renderAsRole("SuperAdmin");
-    await waitFor(() => expect(screen.getByText("Alpha Team members")).toBeInTheDocument());
-
-    fireEvent.click(screen.getByRole("combobox", { name: "Filter by Admin" }));
-    fireEvent.click(await screen.findByRole("option", { name: "admin2@example.com" }));
-
+    renderAsRole("SuperAdmin", `/teams?adminId=${admin2Id}`);
     await waitFor(() => expect(screen.getByText("Beta Team members")).toBeInTheDocument());
-    expect(requestedTeamUrls.some((url) => url.includes("adminId=a2"))).toBe(true);
-    expect(requestedUserUrls.some((url) => url.includes("adminId=a2"))).toBe(true);
+    expect(screen.queryByRole("combobox", { name: "Filter by Admin" })).not.toBeInTheDocument();
+    expect(requestedTeamUrls.some((url) => url.includes(`adminId=${admin2Id}`))).toBe(true);
+    expect(requestedUserUrls.some((url) => url.includes(`adminId=${admin2Id}`))).toBe(true);
+    expect(screen.getByRole("link", { name: /View tasks/i })).toHaveAttribute(
+      "href",
+      `/teams/t2/tasks?adminId=${admin2Id}`
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Create team" }));
     expect(await screen.findByRole("combobox", { name: "Owning Admin" })).toBeInTheDocument();

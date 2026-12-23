@@ -73,6 +73,11 @@ public sealed class AppDbContext : DbContext
                 .IsUnique()
                 .HasDatabaseName("UX_Users_Email");
 
+            entity.HasIndex(x => x.Role)
+                .IsUnique()
+                .HasFilter("[Role] = 'SuperAdmin'")
+                .HasDatabaseName("UX_Users_SingleSuperAdmin");
+
             entity.HasIndex(x => new { x.AdminId, x.IsActive })
                 .HasDatabaseName("IX_Users_AdminId_IsActive");
         });
@@ -145,6 +150,7 @@ public sealed class AppDbContext : DbContext
             entity.Property(x => x.Description).HasMaxLength(2000);
             entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
             entity.Property(x => x.Priority).HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(x => x.LastStatusChangedFrom).HasConversion<string>().HasMaxLength(32);
             entity.Property(x => x.RowVersion).IsRowVersion();
 
             entity.HasOne(x => x.Admin)
@@ -171,6 +177,15 @@ public sealed class AppDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(x => x.DeletedById)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.LastStatusChangedBy)
+                .WithMany()
+                .HasForeignKey(x => x.LastStatusChangedById)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => x.LastStatusChangedById)
+                .HasFilter("[LastStatusChangedById] IS NOT NULL")
+                .HasDatabaseName("IX_Tasks_LastStatusChangedById");
 
             entity.HasIndex(x => new { x.AdminId, x.TeamId, x.Status, x.DueDate })
                 .IncludeProperties(x => new { x.Title, x.Priority, x.AssigneeId, x.RowVersion })

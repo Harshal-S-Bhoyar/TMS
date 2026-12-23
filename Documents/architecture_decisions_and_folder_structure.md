@@ -99,7 +99,7 @@ Each feature area has a thin `[ApiController]` (`ControllerBase`) that handles H
 src/TMS.Api/
 ├── Program.cs
 ├── Common/
-│   ├── Auth/          # ICurrentUser.cs, CurrentUser.cs, AuthClaims.cs, UserRouteHelper.cs, PasswordRules.cs, AllowDuringPasswordChangeAttribute.cs, SecurityStampValidator.cs, Policies.cs, ValidAssigneePool.cs, MustChangePasswordFilter.cs
+│   ├── Auth/          # ICurrentUser.cs, CurrentUser.cs, AuthClaims.cs, UserRouteHelper.cs, PasswordRules.cs, AllowDuringPasswordChangeAttribute.cs, SecurityStampValidator.cs, Policies.cs, TeamAccessHelper.cs, ValidAssigneePool.cs, MustChangePasswordFilter.cs
 │   ├── Email/         # IEmailSender.cs, BrevoEmailSender.cs
 │   ├── Data/          # AppDbContext.cs, DesignTimeDbContextFactory.cs, SuperAdminSeeder.cs, Entities/ (Enums.cs, User.cs, PasswordResetOtp.cs, Team.cs, TeamMembership.cs, TaskItem.cs), Migrations/
 │   ├── Realtime/      # TaskHub.cs, ConnectionTracker.cs
@@ -114,7 +114,7 @@ src/TMS.Api/
     ├── Auth/          # AuthController.cs + LoginHandler.cs, GetMeHandler.cs, ChangePasswordHandler.cs, ForgotPasswordHandler.cs, VerifyResetOtpHandler.cs, ResetPasswordHandler.cs (logout inline SignOutAsync)
     ├── SuperAdmin/    # SuperAdminController.cs + GetAdminsHandler.cs, CreateAdminHandler.cs, DeactivateAdminHandler.cs, ReassignOrphanedTeamHandler.cs
     ├── Users/         # UsersController.cs + GetUsersHandler.cs, CreateUserHandler.cs, DeactivateUserHandler.cs, AdminResetPasswordHandler.cs
-    ├── Teams/         # TeamsController.cs + GetTeamsHandler.cs, CreateTeamHandler.cs, GetTeamMembersHandler.cs, UpsertTeamMemberHandler.cs, RemoveTeamMemberHandler.cs
+    ├── Teams/         # TeamsController.cs + GetTeamsHandler.cs, CreateTeamHandler.cs, GetTeamMembersHandler.cs, GetTeamAssigneesHandler.cs, UpsertTeamMemberHandler.cs, RemoveTeamMemberHandler.cs
     └── Tasks/         # TasksController.cs + GetTeamTasksHandler.cs, CreateTaskHandler.cs, UpdateTaskHandler.cs, UpdateTaskStatusHandler.cs,
                        # DeleteTaskHandler.cs, GetTaskTrashHandler.cs, RestoreTaskHandler.cs
 ```
@@ -125,14 +125,14 @@ src/TMS.Api/
 src/TMS.Web/src/
 ├── main.tsx, App.tsx
 ├── types/api.ts
-├── lib/               # apiClient.ts, generatePassword.ts, signalr.ts
-├── components/        # DashboardLayout.tsx, CredentialsCard.tsx, TempPasswordField.tsx, ResetPasswordModal.tsx
+├── lib/               # apiClient.ts, adminFilter.ts, generatePassword.ts, signalr.ts
+├── components/        # DashboardLayout.tsx, SidebarNav.tsx, CredentialsCard.tsx, TempPasswordField.tsx, ResetPasswordModal.tsx
 ├── components/ui/     # shadcn/ui primitives (button, badge, dialog, input, select, table)
 └── features/
     ├── auth/          # LoginPage.tsx, ForgotPasswordPage.tsx, ChangePasswordPage.tsx, AuthGuard.tsx, useCurrentUser.ts
     ├── super-admin/   # AdminManagementPage.tsx, ReassignTeamModal.tsx
     ├── teams/         # TeamManagementPage.tsx, MemberRoleSelector.tsx
-    └── tasks/         # TaskTablePage.tsx, StatusDropdown.tsx, TaskFormModal.tsx, TrashPage.tsx, useTeamTasks.ts
+    └── tasks/         # TaskTablePage.tsx, TaskFiltersBar.tsx, StatusDropdown.tsx, TaskFormModal.tsx, TrashPage.tsx, useTeamTasks.ts
 ```
 
 ---
@@ -155,7 +155,7 @@ builder.Services.AddSignalR()
 - `401 Unauthorized`: Invalid credentials, inactive user, or revoked `SecurityStamp`.
 - `403 Forbidden`: Policy failed (`TaskAssigneeOnly`, `AdminOrSuperAdmin`, etc.) or `PASSWORD_CHANGE_REQUIRED`.
 - `404 Not Found`: Missing resource or belongs to another Admin's scope.
-- `409 Conflict`: Stale `RowVersion`, duplicate Email/Team name, 2nd TeamLead (including SQL Server `2601`/`2627` unique-index `DbUpdateException` mapped in `GlobalExceptionHandler`), deleting a `Done` task, deactivating an Admin who still owns Teams or active Standard Users, or deactivating the last active Super Admin.
+- `409 Conflict`: Stale `RowVersion`, duplicate Email/Team name, 2nd TeamLead (including SQL Server `2601`/`2627` unique-index `DbUpdateException` mapped in `GlobalExceptionHandler`), deleting a `Done` task, deactivating an Admin who still owns Teams or active Standard Users, or deactivating the single Super Admin.
 - `422 Unprocessable Entity`: Invalid `AssigneeId` (outside Valid Assignee Pool), inactive target `adminId`, or `newPassword == currentPassword`.
 
 ### 5.3 Auth Endpoints (`AuthController`)
@@ -177,16 +177,17 @@ builder.Services.AddSignalR()
 ### 5.5 User & Team Endpoints (`UsersController`, `TeamsController`)
 - `GET /api/users?adminId={guid}` *(AdminOrSuperAdmin)* → `200`
 - `POST /api/users` *(AdminOrSuperAdmin)* → Request: `{ "email", "password", "adminId?" }` → `201`
-- `PATCH /api/users/{userId}/deactivate` *(AdminOrSuperAdmin)* → `204` *(unassigns open tasks—including across all Teams if deactivating a Super Admin—drops all memberships, kills SignalR; `409` for last active Super Admin)*
+- `PATCH /api/users/{userId}/deactivate` *(AdminOrSuperAdmin)* → `204` *(unassigns open tasks, drops all memberships, kills SignalR; `409` for single Super Admin)*
 - `POST /api/users/{userId}/reset-password` *(AdminOrSuperAdmin)* → Request: `{ "newPassword" }` → `204` *(sets `MustChangePassword = true`)*
 - `GET /api/teams` *(Authenticated)* → `200`
 - `POST /api/teams` *(AdminOrSuperAdmin)* → Request: `{ "name", "adminId?" }` → `201`
 - `GET /api/teams/{teamId}/members` *(AdminOrSuperAdmin)* → `200 [TeamMemberDto]` *(ordered `TeamLead` first, then `Email`)*
+- `GET /api/teams/{teamId}/assignees?forFilter={bool}` *(TeamParticipant)* → `200 [AssigneeOptionDto]` *(never includes `SuperAdmin`. Default `forFilter=false`: active team members for `Standard` callers, plus owning active `Admin` for `Admin`/`SuperAdmin` callers. `forFilter=true`: active team members plus owning active `Admin` for all team participants. Ordered `TeamLead → Member → Admin`, then `Email`)*
 - `PUT /api/teams/{teamId}/members/{userId}` *(AdminOrSuperAdmin)* → Request: `{ "role": "Member" | "TeamLead" }` → `200`
 - `DELETE /api/teams/{teamId}/members/{userId}` *(AdminOrSuperAdmin)* → `204` *(deletes membership + unassigns user's open tasks in `{teamId}` + broadcasts `TaskUpdated`)*
 
 ### 5.6 Task Endpoints (`TasksController`)
-- `GET /api/teams/{teamId}/tasks` *(TeamParticipant)* → Query: `status`, `priority`, `assigneeId`, `search`, `sortBy`, `sortDir`, `page`, `pageSize` → `200 { "items": [TaskDto], "totalCount", "page", "pageSize" }`
+- `GET /api/teams/{teamId}/tasks` *(TeamParticipant)* → Query: `status`, `priority`, `assigneeId`, `search`, `sortBy`, `sortDir`, `page`, `pageSize` → `200 { "items": [TaskDto], "totalCount", "page", "pageSize", "statusCounts": { "toDo", "inProgress", "done" } }` *(each `TaskDto` includes nullable `LastStatusChangedById`, `lastStatusChangedByEmail`, `lastStatusChangedFrom`, `lastStatusChangedAt`)*
 - `POST /api/teams/{teamId}/tasks` *(TeamLeadOrHigher)* → Request: `{ "title", "description?", "priority": "Low" | "Medium" | "High", "assigneeId?", "dueDate?" }` → `201 TaskDto` + SignalR `TaskCreated`
 - `PUT /api/teams/{teamId}/tasks/{taskId}` *(TeamLeadOrHigher)* → Request: `{ "title", "description?", "priority", "assigneeId?", "dueDate?", "rowVersion" }` → `200 TaskDto` + SignalR `TaskUpdated`
 - `PATCH /api/teams/{teamId}/tasks/{taskId}/status` *(TaskAssigneeOnly)* → Request: `{ "status": "ToDo" | "InProgress" | "Done", "rowVersion" }` → `200 TaskDto` + SignalR `TaskUpdated`

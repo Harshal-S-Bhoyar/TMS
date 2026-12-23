@@ -14,6 +14,7 @@ erDiagram
     Users ||--o{ Tasks : "AssigneeId (0..N, RESTRICT)"
     Users ||--o{ Tasks : "CreatedById (0..N, RESTRICT)"
     Users ||--o{ Tasks : "DeletedById (0..N, RESTRICT)"
+    Users ||--o{ Tasks : "LastStatusChangedById (0..N, RESTRICT)"
 
     Users {
         uniqueidentifier Id PK "Guid.CreateVersion7()"
@@ -67,6 +68,9 @@ erDiagram
         datetimeoffset UpdatedAt
         datetimeoffset DeletedAt "NULL = active; non-null = soft deleted"
         uniqueidentifier DeletedById FK "NULL unless soft deleted"
+        uniqueidentifier LastStatusChangedById FK "NULL until status changes"
+        datetimeoffset LastStatusChangedAt "NULL until status changes"
+        nvarchar LastStatusChangedFrom "32, NULL: ToDo | InProgress | Done"
         rowversion RowVersion "Optimistic concurrency"
     }
 ```
@@ -152,6 +156,9 @@ public sealed class TaskItem
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? DeletedAt { get; set; }
     public Guid? DeletedById { get; set; }
+    public Guid? LastStatusChangedById { get; set; }
+    public DateTimeOffset? LastStatusChangedAt { get; set; }
+    public WorkStatus? LastStatusChangedFrom { get; set; }
     public byte[] RowVersion { get; set; } = [];
 
     public User Admin { get; set; } = null!;
@@ -159,6 +166,7 @@ public sealed class TaskItem
     public User? Assignee { get; set; }
     public User CreatedBy { get; set; } = null!;
     public User? DeletedBy { get; set; }
+    public User? LastStatusChangedBy { get; set; }
 }
 ```
 
@@ -168,12 +176,13 @@ b.Entity<User>().Property(x => x.Role).HasConversion<string>().HasMaxLength(32);
 b.Entity<TeamMembership>().Property(x => x.Role).HasConversion<string>().HasMaxLength(32);
 b.Entity<TaskItem>().Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
 b.Entity<TaskItem>().Property(x => x.Priority).HasConversion<string>().HasMaxLength(32);
+b.Entity<TaskItem>().Property(x => x.LastStatusChangedFrom).HasConversion<string>().HasMaxLength(32);
 ```
 
 ---
 
 ## 3. EF Core 10 Named Query Filters & Lifecycle Transactions
-To prevent cross-Admin data leaks (including when querying Trash), `Team` and `TaskItem` use EF Core 10 Named Query Filters driven by `ICurrentUser` (`UserId`, `AdminId`, `Role`, `IsAuthenticated`). `User` and `TeamMembership` intentionally have **no** `"Admin"` filter so assignee joins for `SuperAdmin`-assigned tasks and auth/stamp lookups never return `null` — handlers in Phases 2–4 MUST explicitly scope `Users` and `TeamMemberships` queries.
+To prevent cross-Admin data leaks (including when querying Trash), `Team` and `TaskItem` use EF Core 10 Named Query Filters driven by `ICurrentUser` (`UserId`, `AdminId`, `Role`, `IsAuthenticated`). `User` and `TeamMembership` intentionally have **no** `"Admin"` filter so assignee joins for `Admin`-assigned or historical deactivated-user tasks and auth/stamp lookups never return `null` — handlers in Phases 2–4 MUST explicitly scope `Users` and `TeamMemberships` queries.
 
 - `"Admin"` (on `Team` and `TaskItem`):
   ```csharp
@@ -190,9 +199,9 @@ To prevent cross-Admin data leaks (including when querying Trash), `Team` and `T
 - **Trash & Restore:** Call `.IgnoreQueryFilters(["SoftDelete"])` so `"Admin"` isolation stays active.
 - **Team Member Removal (`DELETE /teams/{teamId}/members/{userId}`):** Inside one transaction, delete the `TeamMembership` row and set `AssigneeId = null` on all open (`Status != Done`, `DeletedAt == null`) tasks in `{teamId}` where `AssigneeId == userId` (preserving `Done` history).
 - **Orphaned Team Reassignment:** Inside one transaction, update `Teams.AdminId`, update `Tasks.AdminId` across **both active and soft-deleted Tasks** (`.IgnoreQueryFilters(["SoftDelete"])`), delete **all** `TeamMemberships` for that Team (preventing cross-Admin user leaks), and set `AssigneeId = null` on **all** open (`Status != Done`) tasks (preserving `Done` history).
-- **User Deactivation (`Member`, `TeamLead`, & `SuperAdmin`):**
+- **User Deactivation (`Member` & `TeamLead`):**
   - For `Standard` users (`Member` / `TeamLead`): Inside one transaction, unassign open tasks (`Status != Done`, `DeletedAt == null`), preserve `Done` tasks, and delete **all** `TeamMemberships` rows for that user so rosters stay clean and the `0..1` lead slot is freed immediately.
-  - For `SuperAdmin` (>1 active, not self): Inside one transaction, unassign all open tasks (`Status != Done`, `DeletedAt == null`) across all Teams/Admins where `AssigneeId == targetUserId` (preserving `Done` history).
+  - **SuperAdmin:** Single account enforced by `UX_Users_SingleSuperAdmin`; cannot be deactivated.
 
 ---
 
@@ -202,6 +211,11 @@ To prevent cross-Admin data leaks (including when querying Trash), `Team` and `T
 -- Unique login lookup
 CREATE UNIQUE INDEX UX_Users_Email
     ON Users (Email);
+
+-- DB-enforced rule: single SuperAdmin account (index-only migration; pre-check COUNT(*) <= 1 across active+inactive rows)
+CREATE UNIQUE INDEX UX_Users_SingleSuperAdmin
+    ON Users ([Role])
+    WHERE [Role] = 'SuperAdmin';
 
 -- Admin user management list
 CREATE INDEX IX_Users_AdminId_IsActive
@@ -235,6 +249,11 @@ CREATE INDEX IX_Tasks_Assignee_Status
 -- Brevo Email OTP cooldown and latest-OTP lookup
 CREATE INDEX IX_PasswordResetOtps_UserId_CreatedAt
     ON PasswordResetOtps (UserId, CreatedAt);
+
+-- Filtered FK index for last status change attribution
+CREATE INDEX IX_Tasks_LastStatusChangedById
+    ON Tasks (LastStatusChangedById)
+    WHERE [LastStatusChangedById] IS NOT NULL;
 ```
 
 ---
@@ -244,4 +263,4 @@ CREATE INDEX IX_PasswordResetOtps_UserId_CreatedAt
 - **Avoid `Guid.NewGuid()` for SQL Server PKs:** Always use `Guid.CreateVersion7()` (.NET 9+/10) to prevent clustered-index fragmentation.
 - **Avoid `DeleteBehavior.Cascade` on multiple FK paths:** Keep `Restrict` everywhere except `Team -> TeamMemberships`.
 - **Avoid calling `.IgnoreQueryFilters()` without `["SoftDelete"]` on Trash queries:** Disabling all filters exposes other Admins' deleted tasks.
-- **Avoid leaving stale `AssigneeId` or `TeamMemberships` rows:** Clear them atomically in one transaction on Team transfer, Member removal, and User/SuperAdmin deactivation.
+- **Avoid leaving stale `AssigneeId` or `TeamMemberships` rows:** Clear them atomically in one transaction on Team transfer, Member removal, and User deactivation.

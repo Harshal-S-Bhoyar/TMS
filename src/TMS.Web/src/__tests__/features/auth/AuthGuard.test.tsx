@@ -44,6 +44,7 @@ function renderAt(path: string) {
           <Route path="/super-admin" element={<AuthGuard><div>SUPER_ADMIN_VIEW</div></AuthGuard>} />
           <Route path="/admin" element={<AuthGuard><div>ADMIN_VIEW</div></AuthGuard>} />
           <Route path="/teams" element={<AuthGuard><div>TEAMS_VIEW</div></AuthGuard>} />
+          <Route path="/teams/:teamId/tasks" element={<AuthGuard><div>TEAM_TASKS_VIEW</div></AuthGuard>} />
           <Route path="/team-lead" element={<AuthGuard><div>TEAM_LEAD_VIEW</div></AuthGuard>} />
           <Route path="/member" element={<AuthGuard><div>MEMBER_VIEW</div></AuthGuard>} />
           <Route path="/" element={<AuthGuard><div>ROOT_VIEW</div></AuthGuard>} />
@@ -129,6 +130,18 @@ describe("AuthGuard", () => {
     );
     renderAt("/teams");
     await waitFor(() => expect(screen.getByText("TEAM_LEAD_VIEW")).toBeInTheDocument());
+  });
+
+  it("allows /teams/:teamId/tasks for authenticated roles", async () => {
+    server.use(
+      http.get(`${API_URL}/api/auth/me`, () =>
+        HttpResponse.json(
+          makeUser({ role: "Standard", adminId: "a1", isTeamLead: false, defaultRoute: "/member" })
+        )
+      )
+    );
+    renderAt("/teams/00000000-0000-4000-8000-000000000099/tasks");
+    await waitFor(() => expect(screen.getByText("TEAM_TASKS_VIEW")).toBeInTheDocument());
   });
 
   it("falls back safely when defaultRoute is malformed without looping to /login", async () => {

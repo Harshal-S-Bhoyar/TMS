@@ -32,6 +32,18 @@ public sealed class TeamsController : ApiControllerBase
         return ToActionResult(result, StatusCodes.Status201Created);
     }
 
+    [HttpGet("{teamId}/assignees")]
+    [Authorize(Policy = Policies.TeamParticipant)]
+    public async Task<IActionResult> GetTeamAssignees(
+        Guid teamId,
+        [FromQuery] bool forFilter,
+        [FromServices] GetTeamAssigneesHandler handler,
+        CancellationToken ct)
+    {
+        Result<List<AssigneeOptionDto>> result = await handler.HandleAsync(teamId, forFilter, ct);
+        return ToActionResult(result);
+    }
+
     [HttpGet("{teamId}/members")]
     [Authorize(Policy = Policies.AdminOrSuperAdmin)]
     public async Task<IActionResult> GetTeamMembers(

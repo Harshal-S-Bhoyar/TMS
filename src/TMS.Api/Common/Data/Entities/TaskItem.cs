@@ -16,6 +16,9 @@ public sealed class TaskItem
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? DeletedAt { get; set; }
     public Guid? DeletedById { get; set; }
+    public Guid? LastStatusChangedById { get; set; }
+    public DateTimeOffset? LastStatusChangedAt { get; set; }
+    public WorkStatus? LastStatusChangedFrom { get; set; }
     public byte[] RowVersion { get; set; } = [];
 
     public User Admin { get; set; } = null!;
@@ -23,4 +26,5 @@ public sealed class TaskItem
     public User? Assignee { get; set; }
     public User CreatedBy { get; set; } = null!;
     public User? DeletedBy { get; set; }
+    public User? LastStatusChangedBy { get; set; }
 }

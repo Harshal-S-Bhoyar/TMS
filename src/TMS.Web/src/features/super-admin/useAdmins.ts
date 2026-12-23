@@ -44,6 +44,8 @@ export function useReassignTeam() {
         queryClient.invalidateQueries({ queryKey: ["teams"] }),
         queryClient.invalidateQueries({ queryKey: ADMINS_QUERY_KEY }),
         queryClient.invalidateQueries({ queryKey: ["team-members", variables.teamId] }),
+        queryClient.invalidateQueries({ queryKey: ["team-tasks", variables.teamId] }),
+        queryClient.invalidateQueries({ queryKey: ["team-assignees", variables.teamId] }),
         queryClient.invalidateQueries({ queryKey: ["users"] })
       ]);
     }

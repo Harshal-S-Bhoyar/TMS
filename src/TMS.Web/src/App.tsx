@@ -8,7 +8,7 @@ import { ForgotPasswordPage } from "./features/auth/ForgotPasswordPage";
 import { LoginPage } from "./features/auth/LoginPage";
 import { CURRENT_USER_QUERY_KEY } from "./features/auth/useCurrentUser";
 import { AdminManagementPage } from "./features/super-admin/AdminManagementPage";
-import { StandardWorkspace } from "./features/teams/StandardWorkspace";
+import { TaskTablePage } from "./features/tasks/TaskTablePage";
 import { TeamManagementPage } from "./features/teams/TeamManagementPage";
 import {
   resetApiHandlers,
@@ -95,11 +95,21 @@ export function App() {
           }
         />
         <Route
+          path="/teams/:teamId/tasks"
+          element={
+            <AuthGuard>
+              <DashboardLayout>
+                <TaskTablePage />
+              </DashboardLayout>
+            </AuthGuard>
+          }
+        />
+        <Route
           path="/team-lead"
           element={
             <AuthGuard>
               <DashboardLayout>
-                <StandardWorkspace />
+                <TaskTablePage />
               </DashboardLayout>
             </AuthGuard>
           }
@@ -109,7 +119,7 @@ export function App() {
           element={
             <AuthGuard>
               <DashboardLayout>
-                <StandardWorkspace />
+                <TaskTablePage />
               </DashboardLayout>
             </AuthGuard>
           }
@@ -119,7 +129,7 @@ export function App() {
           element={
             <AuthGuard>
               <DashboardLayout>
-                <StandardWorkspace />
+                <TaskTablePage />
               </DashboardLayout>
             </AuthGuard>
           }
@@ -129,7 +139,7 @@ export function App() {
           element={
             <AuthGuard>
               <DashboardLayout>
-                <StandardWorkspace />
+                <TaskTablePage />
               </DashboardLayout>
             </AuthGuard>
           }

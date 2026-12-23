@@ -48,15 +48,23 @@ public sealed class SchemaAndFilterTests : IAsyncLifetime
             FROM INFORMATION_SCHEMA.COLUMNS
             WHERE (TABLE_NAME = 'Users' AND COLUMN_NAME = 'Role')
                OR (TABLE_NAME = 'TeamMemberships' AND COLUMN_NAME = 'Role')
-               OR (TABLE_NAME = 'Tasks' AND COLUMN_NAME IN ('Status', 'Priority'))
+               OR (TABLE_NAME = 'Tasks' AND COLUMN_NAME IN ('Status', 'Priority', 'LastStatusChangedFrom'))
             """).ToListAsync();
 
-        Assert.Equal(4, columns.Count);
+        Assert.Equal(5, columns.Count);
         foreach (ColumnInfo column in columns)
         {
             Assert.Equal("nvarchar", column.DataType);
             Assert.Equal(32, column.MaxLength);
         }
+
+        string nullable = await db.Database.SqlQueryRaw<string>(
+            """
+            SELECT IS_NULLABLE AS Value
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_NAME = 'Tasks' AND COLUMN_NAME = 'LastStatusChangedFrom'
+            """).SingleAsync();
+        Assert.Equal("YES", nullable);
     }
 
     [Fact]
@@ -92,7 +100,7 @@ public sealed class SchemaAndFilterTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Schema_ForeignKeyDeleteRules_HaveEightRestrictAndOneCascade()
+    public async Task Schema_ForeignKeyDeleteRules_HaveNineRestrictAndOneCascade()
     {
         var user = new FakeCurrentUser { IsAuthenticated = true, Role = SystemRole.SuperAdmin };
         await using AppDbContext db = CreateContext(user);
@@ -110,11 +118,11 @@ public sealed class SchemaAndFilterTests : IAsyncLifetime
             WHERE t.name IN ('Users', 'Teams', 'TeamMemberships', 'Tasks')
             """).ToListAsync();
 
-        Assert.Equal(9, foreignKeys.Count);
+        Assert.Equal(10, foreignKeys.Count);
         int cascadeCount = foreignKeys.Count(fk => fk.DeleteAction == "CASCADE");
         int restrictCount = foreignKeys.Count(fk => fk.DeleteAction == "NO_ACTION");
         Assert.Equal(1, cascadeCount);
-        Assert.Equal(8, restrictCount);
+        Assert.Equal(9, restrictCount);
 
         FkInfo teamMembershipTeamFk = Assert.Single(
             foreignKeys,
@@ -123,7 +131,7 @@ public sealed class SchemaAndFilterTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Schema_Indexes_AllSevenDocumentedIndexesExist()
+    public async Task Schema_Indexes_AllNineDocumentedIndexesExist()
     {
         var user = new FakeCurrentUser { IsAuthenticated = true, Role = SystemRole.SuperAdmin };
         await using AppDbContext db = CreateContext(user);
@@ -141,18 +149,57 @@ public sealed class SchemaAndFilterTests : IAsyncLifetime
         string[] expectedIndexes =
         [
             "UX_Users_Email",
+            "UX_Users_SingleSuperAdmin",
             "IX_Users_AdminId_IsActive",
             "UX_Teams_AdminId_Name",
             "UX_TeamMemberships_OneLeadPerTeam",
             "IX_TeamMemberships_UserId",
             "IX_Tasks_Team_Status_DueDate",
-            "IX_Tasks_Assignee_Status"
+            "IX_Tasks_Assignee_Status",
+            "IX_Tasks_LastStatusChangedById"
         ];
 
         foreach (string expectedIndex in expectedIndexes)
         {
             Assert.Contains(expectedIndex, indexNames);
         }
+
+        bool isFiltered = await db.Database.SqlQueryRaw<bool>(
+            """
+            SELECT i.has_filter AS Value
+            FROM sys.indexes i
+            JOIN sys.tables t ON i.object_id = t.object_id
+            WHERE t.name = 'Tasks' AND i.name = 'IX_Tasks_LastStatusChangedById'
+            """).SingleAsync();
+        Assert.True(isFiltered);
+
+        IndexFlags singleSuperAdminFlags = await db.Database.SqlQueryRaw<IndexFlags>(
+            """
+            SELECT i.is_unique AS IsUnique, i.has_filter AS HasFilter
+            FROM sys.indexes i
+            JOIN sys.tables t ON i.object_id = t.object_id
+            WHERE t.name = 'Users' AND i.name = 'UX_Users_SingleSuperAdmin'
+            """).SingleAsync();
+        Assert.True(singleSuperAdminFlags.IsUnique);
+        Assert.True(singleSuperAdminFlags.HasFilter);
+    }
+
+    [Fact]
+    public async Task User_SecondSuperAdmin_ThrowsDbUpdateException()
+    {
+        var superAdmin = new FakeCurrentUser { IsAuthenticated = true, Role = SystemRole.SuperAdmin };
+        await using AppDbContext db = CreateContext(superAdmin);
+
+        User first = NewUser("sa1@tms.test", SystemRole.SuperAdmin, null);
+        db.Users.Add(first);
+        await db.SaveChangesAsync();
+
+        User second = NewUser("sa2@tms.test", SystemRole.SuperAdmin, null);
+        db.Users.Add(second);
+        await Assert.ThrowsAsync<DbUpdateException>(async () =>
+        {
+            await db.SaveChangesAsync();
+        });
     }
 
     [Fact]
@@ -354,5 +401,11 @@ public sealed class SchemaAndFilterTests : IAsyncLifetime
         public string TableName { get; set; } = string.Empty;
         public string ColumnName { get; set; } = string.Empty;
         public string DeleteAction { get; set; } = string.Empty;
+    }
+
+    private sealed class IndexFlags
+    {
+        public bool IsUnique { get; set; }
+        public bool HasFilter { get; set; }
     }
 }

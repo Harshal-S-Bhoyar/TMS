@@ -60,7 +60,7 @@ This phased plan sequences the build of the **Multi-Team Task Management System*
 
 * **Backend:**
   1. Register `TeamParticipant`, `TeamLeadOrHigher`, and `TaskAssigneeOnly` policies.
-  2. Build shared `ValidAssigneePool` helper (Team roster + owning Admin + active SuperAdmin).
+  2. Build shared role-scoped `ValidAssigneePool` helper (Team roster for `Standard` callers; adds owning `Admin` for `Admin`/`SuperAdmin` callers and `?forFilter=true`; never includes `SuperAdmin`).
   3. Build `TasksController.cs` + handlers: `GetTeamTasksHandler.cs` (filter/sort/paginate), `CreateTaskHandler.cs`, `UpdateTaskHandler.cs` (handles details + reassignment; blocks `status`), `UpdateTaskStatusHandler.cs` (strict `TaskAssigneeOnly`).
 
 * **Frontend:**
@@ -94,7 +94,7 @@ This phased plan sequences the build of the **Multi-Team Task Management System*
   2. Add `GetTaskTrashHandler.cs` (`.IgnoreQueryFilters(["SoftDelete"])`) and `RestoreTaskHandler.cs` (`AdminOrSuperAdmin`; auto-clear invalid `AssigneeId`) to `TasksController`.
   3. Add `DeactivateUserHandler.cs` and `DeactivateAdminHandler.cs`:
      - Block Admin deactivation (`409`) if owning any Teams **or** any active Standard Users (Super Admin must reassign Teams and deactivate active Standard Users first).
-     - Block self-deactivation and last active Super Admin deactivation (`409`). If deactivating a Super Admin (>1 active), unassign their open tasks (`Status != Done`, `DeletedAt == null`) across all Teams.
+     - Block self-deactivation and single `SuperAdmin` deactivation (`409`).
      - Unassign open tasks (`Status != Done`) + drop **all** `TeamMemberships` rows for deactivated Members and Team Leads (preserving `Done` history).
      - Rotate `SecurityStamp` + evict cache + `Abort()` SignalR connections.
 
@@ -103,7 +103,7 @@ This phased plan sequences the build of the **Multi-Team Task Management System*
   2. Build `TrashPage.tsx` (Admin/Super Admin only) with Restore action.
   3. Wire Deactivate actions with confirmation dialogs and error toasts.
 
-* **Exit Gate:** Deactivating a Team Lead or Member immediately disconnects their WebSocket, removes their `TeamMemberships`, unassigns their `ToDo`/`InProgress` tasks, preserves `Done` tasks, and frees the Team Lead slot. Deactivating a Super Admin (>1 active) unassigns their open tasks across all Teams.
+* **Exit Gate:** Deactivating a Team Lead or Member immediately disconnects their WebSocket, removes their `TeamMemberships`, unassigns their `ToDo`/`InProgress` tasks, preserves `Done` tasks, and frees the Team Lead slot. Deactivating the single `SuperAdmin` returns `409`.
 
 ### Phase 6: Hardening & Verification (Day 15)
 
@@ -116,4 +116,4 @@ This phased plan sequences the build of the **Multi-Team Task Management System*
 * **Avoid fat controllers:** Keep `[ApiController]` classes thin by delegating each action to its dedicated VSA handler.
 * **Avoid building Frontend before locking Phase 0/1 Auth:** Cookie + CORS + CSRF misconfigurations are much harder to debug once 20 endpoints exist.
 * **Avoid wiring SignalR before REST CRUD works:** Verify REST endpoints and `RowVersion` conflicts first, then layer SignalR cache patching on top.
-* **Avoid skipping the `SuperAdmin` seeder:** Hardcoding a Super Admin ID in code creates lockout risk; seed a standard `Role = SuperAdmin` row instead.
+* **Avoid hardcoding the `SuperAdmin` ID:** Seed the single `Role = SuperAdmin` row (`UX_Users_SingleSuperAdmin`) via `SuperAdminSeeder`.
