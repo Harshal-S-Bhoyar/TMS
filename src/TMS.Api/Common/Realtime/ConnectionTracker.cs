@@ -204,6 +204,23 @@ public sealed class ConnectionTracker
         return matched;
     }
 
+    public IReadOnlyList<string> GetAllTeamConnectionIds(Guid teamId)
+    {
+        var matched = new List<string>();
+        lock (_sync)
+        {
+            foreach (KeyValuePair<string, TrackedConnection> pair in _connections)
+            {
+                if (pair.Value.TeamIds.Contains(teamId))
+                {
+                    matched.Add(pair.Key);
+                }
+            }
+        }
+
+        return matched;
+    }
+
     public void AbortAndUntrackConnection(string connectionId, Guid teamId)
     {
         Action? abort = null;

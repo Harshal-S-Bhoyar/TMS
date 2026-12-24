@@ -57,6 +57,7 @@ public sealed class GetUsersHandler
                 Role = u.Role,
                 AdminId = u.AdminId!.Value,
                 AdminEmail = u.Admin!.Email,
+                AdminIsActive = u.Admin!.IsActive,
                 IsActive = u.IsActive,
                 MustChangePassword = u.MustChangePassword,
                 IsTeamLead = _db.TeamMemberships.Any(m =>

@@ -100,7 +100,7 @@ public sealed class SchemaAndFilterTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Schema_ForeignKeyDeleteRules_HaveNineRestrictAndOneCascade()
+    public async Task Schema_ForeignKeyDeleteRules_HaveTenRestrictAndOneCascade()
     {
         var user = new FakeCurrentUser { IsAuthenticated = true, Role = SystemRole.SuperAdmin };
         await using AppDbContext db = CreateContext(user);
@@ -118,11 +118,11 @@ public sealed class SchemaAndFilterTests : IAsyncLifetime
             WHERE t.name IN ('Users', 'Teams', 'TeamMemberships', 'Tasks')
             """).ToListAsync();
 
-        Assert.Equal(10, foreignKeys.Count);
+        Assert.Equal(11, foreignKeys.Count);
         int cascadeCount = foreignKeys.Count(fk => fk.DeleteAction == "CASCADE");
         int restrictCount = foreignKeys.Count(fk => fk.DeleteAction == "NO_ACTION");
         Assert.Equal(1, cascadeCount);
-        Assert.Equal(9, restrictCount);
+        Assert.Equal(10, restrictCount);
 
         FkInfo teamMembershipTeamFk = Assert.Single(
             foreignKeys,
@@ -182,6 +182,16 @@ public sealed class SchemaAndFilterTests : IAsyncLifetime
             """).SingleAsync();
         Assert.True(singleSuperAdminFlags.IsUnique);
         Assert.True(singleSuperAdminFlags.HasFilter);
+
+        IndexFlags teamNameFlags = await db.Database.SqlQueryRaw<IndexFlags>(
+            """
+            SELECT i.is_unique AS IsUnique, i.has_filter AS HasFilter
+            FROM sys.indexes i
+            JOIN sys.tables t ON i.object_id = t.object_id
+            WHERE t.name = 'Teams' AND i.name = 'UX_Teams_AdminId_Name'
+            """).SingleAsync();
+        Assert.True(teamNameFlags.IsUnique);
+        Assert.True(teamNameFlags.HasFilter);
     }
 
     [Fact]
@@ -331,10 +341,24 @@ public sealed class SchemaAndFilterTests : IAsyncLifetime
             Assert.Empty(await missingAdminDb.Tasks.ToListAsync());
         }
 
-        // SuperAdmin sees both silos
+        // SuperAdmin sees both active silos, and Team.SoftDeleteFilter hides soft-deleted teams
+        var deletedTeamA = new Team
+        {
+            Name = "Deleted Team A",
+            AdminId = adminA.Id,
+            DeletedAt = DateTimeOffset.UtcNow,
+            DeletedById = superAdmin.UserId
+        };
+        await using (AppDbContext seedDeletedTeamDb = CreateContext(superAdmin))
+        {
+            seedDeletedTeamDb.Teams.Add(deletedTeamA);
+            await seedDeletedTeamDb.SaveChangesAsync();
+        }
+
         await using (AppDbContext superAdminDb = CreateContext(superAdmin))
         {
             Assert.Equal(2, await superAdminDb.Teams.CountAsync());
+            Assert.Equal(3, await superAdminDb.Teams.IgnoreQueryFilters([AppDbContext.SoftDeleteFilter]).CountAsync());
         }
 
         // Two separate AppDbContext instances isolate Admin A vs Admin B

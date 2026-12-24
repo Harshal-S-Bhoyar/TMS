@@ -69,26 +69,11 @@ public sealed class TaskHub : Hub
             List<Guid> initialTeamIds = await GetAuthorizedTeamIdsAsync(userId, role, adminId, ct);
             foreach (Guid teamId in initialTeamIds)
             {
-                if (role == SystemRole.SuperAdmin)
-                {
-                    // SuperAdmin is never evicted by team reassignment or member removal
-                    if (!_tracker.TryAddConnectionToTeam(Context.ConnectionId, teamId))
-                    {
-                        _logger.LogInformation("TaskHub aborted connection {ConnectionId} for user {UserId}: tracker entry removed during setup", Context.ConnectionId, userId);
-                        Context.Abort();
-                        return;
-                    }
-
-                    await Groups.AddToGroupAsync(Context.ConnectionId, TeamGroupName(teamId), ct);
-                    joinedCount++;
-                    continue;
-                }
-
                 SemaphoreSlim teamLock = _tracker.GetTeamLock(teamId);
                 await teamLock.WaitAsync(ct);
                 try
                 {
-                    // Re-verify authorization under the per-team lock so concurrent removal/reassignment cannot race
+                    // Re-verify authorization under the per-team lock so concurrent removal/reassignment/delete cannot race
                     bool authorized = await IsAuthorizedForTeamAsync(teamId, userId, role, adminId, ct);
                     if (!authorized)
                     {

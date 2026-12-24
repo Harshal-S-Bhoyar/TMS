@@ -86,7 +86,7 @@ describe("DashboardLayout Sign Out", () => {
     expect(screen.getByRole("heading", { name: "SYSTEM" })).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: /Platform/ })).toBeInTheDocument();
     expect(await screen.findByText("● Live Sync")).toBeInTheDocument();
-    expect(screen.queryByText(/Trash/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Trash/i })).toHaveAttribute("href", "/trash");
     fireEvent.click(screen.getByRole("button", { name: "Sign Out" }));
 
     await waitFor(() => expect(screen.getByRole("heading", { name: "Sign in" })).toBeInTheDocument());

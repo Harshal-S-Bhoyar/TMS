@@ -1,16 +1,20 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ResetPasswordModal, type ResetPasswordTarget } from "../../components/ResetPasswordModal";
 import { Button } from "../../components/ui/button";
 import { parseAdminIdParam } from "../../lib/adminFilter";
+import type { ManagedUserDto, TeamDto } from "../../types/api";
 import { useCurrentUser } from "../auth/useCurrentUser";
 import { useAdmins } from "../super-admin/useAdmins";
 import { CreateTeamModal } from "./CreateTeamModal";
 import { CreateUserModal } from "./CreateUserModal";
 import { MembersPanel } from "./MembersPanel";
+import { ReactivateUserModal } from "./ReactivateUserModal";
+import { ReassignUserModal } from "./ReassignUserModal";
 import { TeamsPanel } from "./TeamsPanel";
-import { useTeams } from "./useTeams";
-import { useUsers } from "./useUsers";
+import { useDeleteTeam, useTeams } from "./useTeams";
+import { useDeactivateUser, useReactivateUser, useUsers } from "./useUsers";
 import { UsersDirectoryPanel } from "./UsersDirectoryPanel";
 
 type ActiveTab = "teams" | "users";
@@ -30,11 +34,44 @@ export function TeamManagementPage() {
   const [isCreateTeamOpen, setIsCreateTeamOpen] = useState(false);
   const [isCreateUserOpen, setIsCreateUserOpen] = useState(false);
   const [resetTarget, setResetTarget] = useState<ResetPasswordTarget | null>(null);
+  const [deactivateTarget, setDeactivateTarget] = useState<ManagedUserDto | null>(null);
+  const [deactivateError, setDeactivateError] = useState<string | null>(null);
+  const [reactivateTarget, setReactivateTarget] = useState<ManagedUserDto | null>(null);
+  const [reactivateError, setReactivateError] = useState<string | null>(null);
+  const [reactivateModalUser, setReactivateModalUser] = useState<ManagedUserDto | null>(null);
+  const [reassignTarget, setReassignTarget] = useState<ManagedUserDto | null>(null);
+  const [reassignNotice, setReassignNotice] = useState<string | null>(null);
+  const [deleteTeamTarget, setDeleteTeamTarget] = useState<TeamDto | null>(null);
+  const [deleteTeamError, setDeleteTeamError] = useState<string | null>(null);
+  const deactivateUser = useDeactivateUser();
+  const reactivateUser = useReactivateUser();
+  const deleteTeam = useDeleteTeam();
 
   const selectedAdminId = isSuperAdmin ? parseAdminIdParam(searchParams) : undefined;
+  const selectedAdminIdRef = useRef<string | undefined>(selectedAdminId);
+  selectedAdminIdRef.current = selectedAdminId;
+  const deleteTeamTargetIdRef = useRef<string | null>(deleteTeamTarget?.id ?? null);
+  deleteTeamTargetIdRef.current = deleteTeamTarget?.id ?? null;
+  const reactivateTargetIdRef = useRef<string | null>(reactivateTarget?.id ?? null);
+  reactivateTargetIdRef.current = reactivateTarget?.id ?? null;
+
   const adminsQuery = useAdmins(isSuperAdmin);
   const teamsQuery = useTeams(selectedAdminId);
   const usersQuery = useUsers(selectedAdminId);
+
+  useEffect(() => {
+    setSelectedTeamId(null);
+    setResetTarget(null);
+    setDeactivateTarget(null);
+    setDeactivateError(null);
+    setReactivateTarget(null);
+    setReactivateError(null);
+    setReactivateModalUser(null);
+    setReassignTarget(null);
+    setReassignNotice(null);
+    setDeleteTeamTarget(null);
+    setDeleteTeamError(null);
+  }, [selectedAdminId]);
 
   const admins = isSuperAdmin ? adminsQuery.data ?? [] : [];
   const teams = teamsQuery.data ?? [];
@@ -86,6 +123,18 @@ export function TeamManagementPage() {
         ))}
       </div>
 
+      {reassignNotice && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded-lg bg-[var(--status-done-container)] px-4 py-3 text-sm text-[var(--status-on-done)]"
+        >
+          <span>{reassignNotice}</span>
+          <Button variant="ghost" size="sm" onClick={() => setReassignNotice(null)}>
+            Dismiss
+          </Button>
+        </div>
+      )}
+
       {activeTab === "teams" ? (
         <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
           <TeamsPanel
@@ -97,6 +146,14 @@ export function TeamManagementPage() {
             onSelectTeam={setSelectedTeamId}
             onRetry={() => void teamsQuery.refetch()}
             onCreateClick={() => setIsCreateTeamOpen(true)}
+            onDeleteTeam={
+              isSuperAdmin
+                ? (team) => {
+                    setDeleteTeamError(null);
+                    setDeleteTeamTarget(team);
+                  }
+                : undefined
+            }
           />
           <MembersPanel team={activeTeam} />
         </div>
@@ -109,6 +166,27 @@ export function TeamManagementPage() {
           onRetry={() => void usersQuery.refetch()}
           onCreateClick={() => setIsCreateUserOpen(true)}
           onResetPassword={(user) => setResetTarget({ id: user.id, email: user.email })}
+          onReassign={
+            isSuperAdmin
+              ? (user) => {
+                  setReassignNotice(null);
+                  setReassignTarget(user);
+                }
+              : undefined
+          }
+          onDeactivate={(user) => {
+            setDeactivateError(null);
+            setDeactivateTarget(user);
+          }}
+          canReactivateOrphan={isSuperAdmin}
+          onReactivate={(user) => {
+            if (user.adminIsActive) {
+              setReactivateError(null);
+              setReactivateTarget(user);
+            } else if (isSuperAdmin) {
+              setReactivateModalUser(user);
+            }
+          }}
         />
       )}
 
@@ -128,6 +206,140 @@ export function TeamManagementPage() {
         defaultAdminId={selectedAdminId}
       />
       <ResetPasswordModal target={resetTarget} onClose={() => setResetTarget(null)} />
+      <ReassignUserModal
+        user={reassignTarget}
+        admins={isSuperAdmin ? adminsQuery.data : undefined}
+        onClose={() => setReassignTarget(null)}
+        onSuccess={(message) => setReassignNotice(message)}
+      />
+      <ReactivateUserModal
+        user={reactivateModalUser}
+        onClose={() => setReactivateModalUser(null)}
+      />
+      <ConfirmDialog
+        open={deleteTeamTarget !== null}
+        title="Delete team"
+        description={
+          deleteTeamTarget
+            ? `Move team "${deleteTeamTarget.name}" to Trash? Members must be removed and all open tasks closed or deleted first.`
+            : ""
+        }
+        confirmLabel="Delete team"
+        isPending={deleteTeam.isPending}
+        errorMessage={deleteTeamError}
+        onCancel={() => {
+          setDeleteTeamError(null);
+          setDeleteTeamTarget(null);
+        }}
+        onConfirm={() => {
+          if (!deleteTeamTarget) {
+            return;
+          }
+          const targetId = deleteTeamTarget.id;
+          const requestAdminId = selectedAdminId;
+          setDeleteTeamError(null);
+          deleteTeam.mutate(targetId, {
+            onSuccess: () => {
+              if (selectedAdminIdRef.current !== requestAdminId) {
+                return;
+              }
+              if (selectedTeamId === targetId) {
+                setSelectedTeamId(null);
+              }
+              if (deleteTeamTargetIdRef.current === targetId) {
+                setDeleteTeamTarget(null);
+              }
+            },
+            onError: (error) => {
+              if (selectedAdminIdRef.current !== requestAdminId || deleteTeamTargetIdRef.current !== targetId) {
+                return;
+              }
+              setDeleteTeamError(error.detail ?? error.title ?? "Could not delete team.");
+            }
+          });
+        }}
+      />
+      <ConfirmDialog
+        open={deactivateTarget !== null}
+        title="Deactivate user"
+        description={
+          deactivateTarget
+            ? `Deactivate "${deactivateTarget.email}"? This immediately signs them out, removes team memberships, and unassigns open tasks.`
+            : ""
+        }
+        confirmLabel="Deactivate"
+        isPending={deactivateUser.isPending}
+        errorMessage={deactivateError}
+        onCancel={() => {
+          setDeactivateError(null);
+          setDeactivateTarget(null);
+        }}
+        onConfirm={() => {
+          if (!deactivateTarget) {
+            return;
+          }
+          const requestAdminId = selectedAdminId;
+          setDeactivateError(null);
+          deactivateUser.mutate(deactivateTarget.id, {
+            onSuccess: () => {
+              if (selectedAdminIdRef.current !== requestAdminId) {
+                return;
+              }
+              setDeactivateTarget(null);
+            },
+            onError: (error) => {
+              if (selectedAdminIdRef.current !== requestAdminId) {
+                return;
+              }
+              setDeactivateError(error.detail ?? error.title ?? "Could not deactivate user.");
+            }
+          });
+        }}
+      />
+      <ConfirmDialog
+        open={reactivateTarget !== null}
+        title="Reactivate user"
+        description={
+          reactivateTarget
+            ? `Reactivate "${reactivateTarget.email}"? They will be able to sign in again with their previous password and remain unassigned to any team.`
+            : ""
+        }
+        confirmLabel="Reactivate"
+        confirmVariant="primary"
+        isPending={reactivateUser.isPending}
+        errorMessage={reactivateError}
+        onCancel={() => {
+          setReactivateError(null);
+          setReactivateTarget(null);
+        }}
+        onConfirm={() => {
+          if (!reactivateTarget) {
+            return;
+          }
+          const targetId = reactivateTarget.id;
+          const requestAdminId = selectedAdminId;
+          setReactivateError(null);
+          reactivateUser.mutate(
+            { userId: targetId },
+            {
+              onSuccess: () => {
+                if (selectedAdminIdRef.current !== requestAdminId) {
+                  return;
+                }
+                if (reactivateTargetIdRef.current === targetId) {
+                  setReactivateTarget(null);
+                }
+              },
+              onError: (error) => {
+                if (selectedAdminIdRef.current !== requestAdminId || reactivateTargetIdRef.current !== targetId) {
+                  return;
+                }
+                setReactivateError(error.detail ?? error.title ?? "Could not reactivate user.");
+              }
+            }
+          );
+        }}
+      />
     </section>
   );
 }

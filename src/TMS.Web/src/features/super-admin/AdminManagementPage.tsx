@@ -1,18 +1,26 @@
 import { useState } from "react";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ResetPasswordModal, type ResetPasswordTarget } from "../../components/ResetPasswordModal";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import type { AdminDto } from "../../types/api";
+import { useReactivateUser } from "../teams/useUsers";
 import { CreateAdminModal } from "./CreateAdminModal";
 import { ReassignTeamModal } from "./ReassignTeamModal";
-import { useAdmins } from "./useAdmins";
+import { useAdmins, useDeactivateAdmin } from "./useAdmins";
 
 export function AdminManagementPage() {
   const { data: admins, isPending, isError, refetch } = useAdmins();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [reassignSource, setReassignSource] = useState<AdminDto | null>(null);
   const [resetTarget, setResetTarget] = useState<ResetPasswordTarget | null>(null);
+  const [deactivateTarget, setDeactivateTarget] = useState<AdminDto | null>(null);
+  const [deactivateError, setDeactivateError] = useState<string | null>(null);
+  const [reactivateTarget, setReactivateTarget] = useState<AdminDto | null>(null);
+  const [reactivateError, setReactivateError] = useState<string | null>(null);
+  const deactivateAdmin = useDeactivateAdmin();
+  const reactivateUser = useReactivateUser();
 
   return (
     <section className="flex flex-col gap-6">
@@ -68,40 +76,76 @@ export function AdminManagementPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {admins.map((admin) => (
-              <TableRow key={admin.id}>
-                <TableCell className="font-medium">{admin.email}</TableCell>
-                <TableCell>
-                  <Badge variant={admin.isActive ? "success" : "neutral"}>
-                    {admin.isActive ? "Active" : "Inactive"}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-right tabular-nums">{admin.teamCount}</TableCell>
-                <TableCell className="text-right tabular-nums">{admin.activeUserCount}</TableCell>
-                <TableCell>
-                  <div className="flex items-center justify-end gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={admin.teamCount === 0}
-                      onClick={() => setReassignSource(admin)}
-                    >
-                      Reassign team
-                    </Button>
-                    <span title={admin.isActive ? undefined : "Inactive user"}>
+            {admins.map((admin) => {
+              const hasDependencies = admin.teamCount > 0 || admin.activeUserCount > 0;
+              let deactivateTooltip: string | undefined;
+              if (!admin.isActive) {
+                deactivateTooltip = "Inactive user";
+              } else if (hasDependencies) {
+                deactivateTooltip = "Reassign all teams and deactivate all active users first.";
+              }
+
+              return (
+                <TableRow key={admin.id}>
+                  <TableCell className="font-medium">{admin.email}</TableCell>
+                  <TableCell>
+                    <Badge variant={admin.isActive ? "success" : "neutral"}>
+                      {admin.isActive ? "Active" : "Inactive"}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{admin.teamCount}</TableCell>
+                  <TableCell className="text-right tabular-nums">{admin.activeUserCount}</TableCell>
+                  <TableCell>
+                    <div className="flex items-center justify-end gap-2">
                       <Button
                         variant="outline"
                         size="sm"
-                        disabled={!admin.isActive}
-                        onClick={() => setResetTarget({ id: admin.id, email: admin.email })}
+                        disabled={admin.teamCount === 0}
+                        onClick={() => setReassignSource(admin)}
                       >
-                        Reset password
+                        Reassign team
                       </Button>
-                    </span>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
+                      <span title={admin.isActive ? undefined : "Inactive user"}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={!admin.isActive}
+                          onClick={() => setResetTarget({ id: admin.id, email: admin.email })}
+                        >
+                          Reset password
+                        </Button>
+                      </span>
+                      {admin.isActive ? (
+                        <span title={deactivateTooltip}>
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            disabled={hasDependencies}
+                            onClick={() => {
+                              setDeactivateError(null);
+                              setDeactivateTarget(admin);
+                            }}
+                          >
+                            Deactivate
+                          </Button>
+                        </span>
+                      ) : (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setReactivateError(null);
+                            setReactivateTarget(admin);
+                          }}
+                        >
+                          Reactivate
+                        </Button>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       )}
@@ -113,6 +157,66 @@ export function AdminManagementPage() {
         onClose={() => setReassignSource(null)}
       />
       <ResetPasswordModal target={resetTarget} onClose={() => setResetTarget(null)} />
+      <ConfirmDialog
+        open={deactivateTarget !== null}
+        title="Deactivate Admin"
+        description={
+          deactivateTarget
+            ? `Deactivate "${deactivateTarget.email}"? This immediately revokes their session.`
+            : ""
+        }
+        confirmLabel="Deactivate"
+        isPending={deactivateAdmin.isPending}
+        errorMessage={deactivateError}
+        onCancel={() => {
+          setDeactivateError(null);
+          setDeactivateTarget(null);
+        }}
+        onConfirm={() => {
+          if (!deactivateTarget) {
+            return;
+          }
+          setDeactivateError(null);
+          deactivateAdmin.mutate(deactivateTarget.id, {
+            onSuccess: () => setDeactivateTarget(null),
+            onError: (error) => {
+              setDeactivateError(error.detail ?? error.title ?? "Could not deactivate Admin.");
+            }
+          });
+        }}
+      />
+      <ConfirmDialog
+        open={reactivateTarget !== null}
+        title="Reactivate Admin"
+        description={
+          reactivateTarget
+            ? `Reactivate "${reactivateTarget.email}"? They will be able to sign in again with their previous password.`
+            : ""
+        }
+        confirmLabel="Reactivate"
+        confirmVariant="primary"
+        isPending={reactivateUser.isPending}
+        errorMessage={reactivateError}
+        onCancel={() => {
+          setReactivateError(null);
+          setReactivateTarget(null);
+        }}
+        onConfirm={() => {
+          if (!reactivateTarget) {
+            return;
+          }
+          setReactivateError(null);
+          reactivateUser.mutate(
+            { userId: reactivateTarget.id },
+            {
+              onSuccess: () => setReactivateTarget(null),
+              onError: (error) => {
+                setReactivateError(error.detail ?? error.title ?? "Could not reactivate Admin.");
+              }
+            }
+          );
+        }}
+      />
     </section>
   );
 }

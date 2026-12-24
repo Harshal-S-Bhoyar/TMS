@@ -13,6 +13,7 @@ export interface TeamsPanelProps {
   onSelectTeam: (teamId: string) => void;
   onRetry: () => void;
   onCreateClick: () => void;
+  onDeleteTeam?: (team: TeamDto) => void;
 }
 
 export function TeamsPanel({
@@ -23,7 +24,8 @@ export function TeamsPanel({
   selectedAdminId,
   onSelectTeam,
   onRetry,
-  onCreateClick
+  onCreateClick,
+  onDeleteTeam
 }: TeamsPanelProps) {
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] p-4">
@@ -82,7 +84,7 @@ export function TeamsPanel({
                     Lead: {team.leadEmail ?? "Unassigned"}
                   </p>
                 </button>
-                <div className="mt-1 px-1">
+                <div className="mt-1 flex items-center justify-between gap-2 px-1">
                   <Link
                     to={withAdminId(`/teams/${team.id}/tasks`, selectedAdminId)}
                     className="inline-flex items-center gap-1 text-xs font-medium text-[var(--md-sys-color-primary)] hover:underline"
@@ -90,6 +92,19 @@ export function TeamsPanel({
                     <span className="material-symbols-rounded text-sm" aria-hidden="true">task_alt</span>
                     View tasks
                   </Link>
+                  {onDeleteTeam && (
+                    <span title={team.memberCount > 0 ? "Remove all members before deleting this team." : undefined}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={team.memberCount > 0}
+                        onClick={() => onDeleteTeam(team)}
+                        className="h-7 px-2 text-xs text-[var(--md-sys-color-error)]"
+                      >
+                        Delete
+                      </Button>
+                    </span>
+                  )}
                 </div>
               </li>
             );

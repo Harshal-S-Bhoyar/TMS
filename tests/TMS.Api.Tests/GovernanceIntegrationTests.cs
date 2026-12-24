@@ -187,7 +187,8 @@ public sealed class GovernanceIntegrationTests : IAsyncLifetime
         Assert.Contains(admins, a => a.Id == created.Id && a.IsActive);
         Assert.Contains(admins, a => a.Id == inactiveAdmin.Id && !a.IsActive);
         List<string> emails = admins.Select(a => a.Email).ToList();
-        Assert.Equal(emails.OrderBy(e => e, StringComparer.Ordinal).ToList(), emails);
+        // Match SQL Server's default CI linguistic collation instead of ASCII/ordinal ordering (e.g. '-' vs letters)
+        Assert.Equal(emails.OrderBy(e => e, StringComparer.InvariantCultureIgnoreCase).ToList(), emails);
     }
 
     [Fact]

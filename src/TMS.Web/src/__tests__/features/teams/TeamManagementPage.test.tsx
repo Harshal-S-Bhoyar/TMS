@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useNavigate } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { CURRENT_USER_QUERY_KEY } from "../../../features/auth/useCurrentUser";
 import { TeamManagementPage } from "../../../features/teams/TeamManagementPage";
@@ -142,6 +142,7 @@ describe("TeamManagementPage", () => {
             role: "Standard",
             adminId: "a1",
             adminEmail: "admin@example.com",
+            adminIsActive: true,
             isActive: true,
             mustChangePassword: false,
             isTeamLead: false,
@@ -153,6 +154,7 @@ describe("TeamManagementPage", () => {
             role: "Standard",
             adminId: "a1",
             adminEmail: "admin@example.com",
+            adminIsActive: true,
             isActive: false,
             mustChangePassword: false,
             isTeamLead: false,
@@ -405,5 +407,365 @@ describe("TeamManagementPage", () => {
     const usersTable = screen.getByRole("table");
     expect(within(usersTable).getByText("u2@example.com")).toBeInTheDocument();
     expect(within(usersTable).getByText("admin2@example.com")).toBeInTheDocument();
+  });
+
+  it("deactivates an active user via ConfirmDialog and surfaces errors inline", async () => {
+    let shouldFail = true;
+    let isActive = true;
+    server.use(
+      http.get(`${API_URL}/api/auth/antiforgery`, () => HttpResponse.json({ token: "csrf-1" })),
+      http.get(`${API_URL}/api/teams`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/api/users`, () =>
+        HttpResponse.json([
+          {
+            id: "u1",
+            email: "member@example.com",
+            role: "Standard",
+            adminId: "a1",
+            adminEmail: "admin@example.com",
+            adminIsActive: true,
+            isActive,
+            mustChangePassword: false,
+            isTeamLead: false,
+            createdAt: "2026-01-01T00:00:00Z"
+          }
+        ])
+      ),
+      http.patch(`${API_URL}/api/users/u1/deactivate`, () => {
+        if (shouldFail) {
+          return HttpResponse.json(
+            { status: 409, title: "Cannot deactivate user right now." },
+            { status: 409 }
+          );
+        }
+        isActive = false;
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+
+    renderAsAdmin();
+    fireEvent.click(screen.getByRole("tab", { name: "Users" }));
+    await waitFor(() => expect(screen.getByText("member@example.com")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "Deactivate" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Deactivate" }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole("alert")).toHaveTextContent("Cannot deactivate user right now.")
+    );
+
+    shouldFail = false;
+    fireEvent.click(within(dialog).getByRole("button", { name: "Deactivate" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Reactivate" })).toBeInTheDocument());
+  });
+
+  it("shows Delete team for SuperAdmin, hides for Admin, disables when memberCount > 0, and surfaces 409 inline", async () => {
+    let shouldFail = true;
+    let deleted = false;
+    server.use(
+      http.get(`${API_URL}/api/auth/antiforgery`, () => HttpResponse.json({ token: "csrf-1" })),
+      http.get(`${API_URL}/api/super-admin/admins`, () =>
+        HttpResponse.json([
+          { id: "a1", email: "admin1@example.com", isActive: true, teamCount: 2, activeUserCount: 0, createdAt: "2026-01-01T00:00:00Z" }
+        ])
+      ),
+      http.get(`${API_URL}/api/teams`, () =>
+        HttpResponse.json(
+          deleted
+            ? [{ id: "t-busy", name: "Busy Team", adminId: "a1", adminEmail: "admin1@example.com", leadUserId: null, leadEmail: null, memberCount: 1, createdAt: "2026-01-01T00:00:00Z" }]
+            : [
+                { id: "t-busy", name: "Busy Team", adminId: "a1", adminEmail: "admin1@example.com", leadUserId: null, leadEmail: null, memberCount: 1, createdAt: "2026-01-01T00:00:00Z" },
+                { id: "t-empty", name: "Empty Team", adminId: "a1", adminEmail: "admin1@example.com", leadUserId: null, leadEmail: null, memberCount: 0, createdAt: "2026-01-01T00:00:00Z" }
+              ]
+        )
+      ),
+      http.get(`${API_URL}/api/teams/t-busy/members`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/api/teams/t-empty/members`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/api/users`, () => HttpResponse.json([])),
+      http.delete(`${API_URL}/api/teams/t-empty`, () => {
+        if (shouldFail) {
+          return HttpResponse.json(
+            { status: 409, title: "Close or delete all open tasks before deleting this team." },
+            { status: 409 }
+          );
+        }
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+
+    renderAsRole("SuperAdmin");
+    await waitFor(() => expect(screen.getByText("Empty Team")).toBeInTheDocument());
+
+    const deleteButtons = screen.getAllByRole("button", { name: "Delete" });
+    expect(deleteButtons[0]).toBeDisabled();
+    expect(deleteButtons[1]).not.toBeDisabled();
+
+    fireEvent.click(deleteButtons[1]);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete team" }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole("alert")).toHaveTextContent(
+        "Close or delete all open tasks before deleting this team."
+      )
+    );
+
+    shouldFail = false;
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete team" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText("Empty Team")).not.toBeInTheDocument());
+  });
+
+  it("hides Delete team and Reassign user buttons for Admin role", async () => {
+    server.use(
+      http.get(`${API_URL}/api/teams`, () =>
+        HttpResponse.json([
+          { id: "t-1", name: "Alpha", adminId: "a1", adminEmail: "admin@example.com", leadUserId: null, leadEmail: null, memberCount: 0, createdAt: "2026-01-01T00:00:00Z" }
+        ])
+      ),
+      http.get(`${API_URL}/api/teams/t-1/members`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/api/users`, () =>
+        HttpResponse.json([
+          { id: "u1", email: "member@example.com", role: "Standard", adminId: "a1", adminEmail: "admin@example.com", isActive: true, mustChangePassword: false, isTeamLead: false, createdAt: "2026-01-01T00:00:00Z" }
+        ])
+      )
+    );
+
+    renderAsAdmin();
+    await waitFor(() => expect(screen.getByText("Alpha")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Users" }));
+    await waitFor(() => expect(screen.getByText("member@example.com")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Reassign" })).not.toBeInTheDocument();
+  });
+
+  it("shows Reassign button for SuperAdmin on Users tab, disables for inactive user, and completes reassignment", async () => {
+    server.use(
+      http.get(`${API_URL}/api/auth/antiforgery`, () => HttpResponse.json({ token: "csrf-1" })),
+      http.get(`${API_URL}/api/super-admin/admins`, () =>
+        HttpResponse.json([
+          { id: "a1", email: "admin1@example.com", isActive: true, teamCount: 0, activeUserCount: 1, createdAt: "2026-01-01T00:00:00Z" },
+          { id: "a2", email: "admin2@example.com", isActive: true, teamCount: 0, activeUserCount: 0, createdAt: "2026-01-01T00:00:00Z" }
+        ])
+      ),
+      http.get(`${API_URL}/api/teams`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/api/users`, () =>
+        HttpResponse.json([
+          { id: "u-active", email: "active@example.com", role: "Standard", adminId: "a1", adminEmail: "admin1@example.com", adminIsActive: true, isActive: true, mustChangePassword: false, isTeamLead: false, createdAt: "2026-01-01T00:00:00Z" },
+          { id: "u-inactive", email: "inactive@example.com", role: "Standard", adminId: "a1", adminEmail: "admin1@example.com", adminIsActive: true, isActive: false, mustChangePassword: false, isTeamLead: false, createdAt: "2026-01-01T00:00:00Z" }
+        ])
+      ),
+      http.post(`${API_URL}/api/super-admin/users/u-active/reassign`, () =>
+        HttpResponse.json({ userId: "u-active", oldAdminId: "a1", newAdminId: "a2", tasksUnassigned: 2 })
+      )
+    );
+
+    renderAsRole("SuperAdmin");
+    fireEvent.click(screen.getByRole("tab", { name: "Users" }));
+    await waitFor(() => expect(screen.getByText("active@example.com")).toBeInTheDocument());
+
+    const reassignButtons = screen.getAllByRole("button", { name: "Reassign" });
+    expect(reassignButtons[0]).not.toBeDisabled();
+    expect(reassignButtons[1]).toBeDisabled();
+
+    fireEvent.click(reassignButtons[0]);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("combobox", { name: "Target Admin" }));
+    fireEvent.click(await screen.findByRole("option", { name: "admin2@example.com" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reassign user" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("User reassigned (2 open task(s) unassigned).")
+    );
+  });
+
+  it("reactivates an inactive user via ConfirmDialog and keeps dialog open on 409", async () => {
+    let shouldFail = true;
+    let isActive = false;
+    let receivedBody = "unset";
+    server.use(
+      http.get(`${API_URL}/api/auth/antiforgery`, () => HttpResponse.json({ token: "csrf-1" })),
+      http.get(`${API_URL}/api/teams`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/api/users`, () =>
+        HttpResponse.json([
+          {
+            id: "u1",
+            email: "member@example.com",
+            role: "Standard",
+            adminId: "a1",
+            adminEmail: "admin@example.com",
+            adminIsActive: true,
+            isActive,
+            mustChangePassword: false,
+            isTeamLead: false,
+            createdAt: "2026-01-01T00:00:00Z"
+          }
+        ])
+      ),
+      http.patch(`${API_URL}/api/users/u1/reactivate`, async ({ request }) => {
+        receivedBody = await request.text();
+        if (shouldFail) {
+          return HttpResponse.json(
+            { status: 409, title: "Select an active target Admin to reactivate this user." },
+            { status: 409 }
+          );
+        }
+        isActive = true;
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+
+    renderAsAdmin();
+    fireEvent.click(screen.getByRole("tab", { name: "Users" }));
+    await waitFor(() => expect(screen.getByText("member@example.com")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "Reactivate" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reactivate" }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole("alert")).toHaveTextContent(
+        "Select an active target Admin to reactivate this user."
+      )
+    );
+    expect(receivedBody).toBe("");
+
+    shouldFail = false;
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reactivate" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Deactivate" })).toBeInTheDocument());
+  });
+
+  it("disables Reactivate with tooltip for Admin when owner is inactive and opens modal for SuperAdmin", async () => {
+    server.use(
+      http.get(`${API_URL}/api/super-admin/admins`, () =>
+        HttpResponse.json([
+          { id: "a2", email: "active@example.com", isActive: true, teamCount: 0, activeUserCount: 0, createdAt: "2026-01-01T00:00:00Z" }
+        ])
+      ),
+      http.get(`${API_URL}/api/teams`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/api/users`, () =>
+        HttpResponse.json([
+          {
+            id: "u-orphan",
+            email: "orphan@example.com",
+            role: "Standard",
+            adminId: "a1",
+            adminEmail: "inactive@example.com",
+            adminIsActive: false,
+            isActive: false,
+            mustChangePassword: false,
+            isTeamLead: false,
+            createdAt: "2026-01-01T00:00:00Z"
+          }
+        ])
+      )
+    );
+
+    const { unmount } = render(
+      <QueryClientProvider
+        client={(() => {
+          const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+          qc.setQueryData(CURRENT_USER_QUERY_KEY, {
+            id: "a1",
+            email: "admin@example.com",
+            role: "Admin",
+            adminId: "a1",
+            mustChangePassword: false,
+            isTeamLead: false,
+            defaultRoute: "/admin"
+          });
+          return qc;
+        })()}
+      >
+        <MemoryRouter initialEntries={["/teams"]}>
+          <TeamManagementPage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Users" }));
+    await waitFor(() => expect(screen.getByText("orphan@example.com")).toBeInTheDocument());
+    const adminReactivate = screen.getByRole("button", { name: "Reactivate" });
+    expect(adminReactivate).toBeDisabled();
+    expect(adminReactivate.parentElement).toHaveAttribute("title", "Owner Admin is inactive");
+    unmount();
+
+    renderAsRole("SuperAdmin");
+    fireEvent.click(screen.getByRole("tab", { name: "Users" }));
+    await waitFor(() => expect(screen.getByText("orphan@example.com")).toBeInTheDocument());
+    const superReactivate = screen.getByRole("button", { name: "Reactivate" });
+    expect(superReactivate).not.toBeDisabled();
+    fireEvent.click(superReactivate);
+    await waitFor(() => expect(screen.getByText("Reactivate user to active Admin")).toBeInTheDocument());
+  });
+
+  it("resets open Reactivate dialogs when selectedAdminId changes", async () => {
+    const admin1Id = "00000000-0000-4000-8000-0000000000a1";
+    const admin2Id = "00000000-0000-4000-8000-0000000000a2";
+
+    server.use(
+      http.get(`${API_URL}/api/super-admin/admins`, () =>
+        HttpResponse.json([
+          { id: admin1Id, email: "admin1@example.com", isActive: true, teamCount: 0, activeUserCount: 0, createdAt: "2026-01-01T00:00:00Z" },
+          { id: admin2Id, email: "admin2@example.com", isActive: true, teamCount: 0, activeUserCount: 0, createdAt: "2026-01-01T00:00:00Z" }
+        ])
+      ),
+      http.get(`${API_URL}/api/teams`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/api/users`, () =>
+        HttpResponse.json([
+          {
+            id: "u1",
+            email: "inactive@example.com",
+            role: "Standard",
+            adminId: admin1Id,
+            adminEmail: "admin1@example.com",
+            adminIsActive: true,
+            isActive: false,
+            mustChangePassword: false,
+            isTeamLead: false,
+            createdAt: "2026-01-01T00:00:00Z"
+          }
+        ])
+      )
+    );
+
+    function NavButton() {
+      const navigate = useNavigate();
+      return (
+        <button type="button" onClick={() => navigate(`/teams?adminId=${admin2Id}`)}>
+          Switch Admin
+        </button>
+      );
+    }
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(CURRENT_USER_QUERY_KEY, {
+      id: "sa1",
+      email: "super@example.com",
+      role: "SuperAdmin",
+      adminId: null,
+      mustChangePassword: false,
+      isTeamLead: false,
+      defaultRoute: "/super-admin"
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={[`/teams?adminId=${admin1Id}`]}>
+          <NavButton />
+          <TeamManagementPage />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Users" }));
+    await waitFor(() => expect(screen.getByText("inactive@example.com")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Reactivate" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Switch Admin", hidden: true }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 });

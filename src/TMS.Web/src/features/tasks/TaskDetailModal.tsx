@@ -21,6 +21,7 @@ interface TaskDetailModalProps {
   canManageTasks: boolean;
   taskMissingFromList: boolean;
   onEdit: (task: TaskDto) => void;
+  onDelete?: (task: TaskDto) => void;
   onStatusSuccess?: (task: TaskDto) => void;
 }
 
@@ -33,6 +34,7 @@ export function TaskDetailModal({
   canManageTasks,
   taskMissingFromList,
   onEdit,
+  onDelete,
   onStatusSuccess
 }: TaskDetailModalProps) {
   const [modalError, setModalError] = useState<string | null>(null);
@@ -117,7 +119,12 @@ export function TaskDetailModal({
                     setModalError(message);
                   }
                 }}
-                onSuccess={onStatusSuccess}
+                onSuccess={(updated) => {
+                  if (openingIdRef.current === activeOpening) {
+                    setModalError(null);
+                  }
+                  onStatusSuccess?.(updated);
+                }}
               />
             ) : (
               <Badge variant={statusVariant}>{formatStatusLabel(task.status)}</Badge>
@@ -185,6 +192,17 @@ export function TaskDetailModal({
         </div>
 
         <div className="flex justify-end gap-2 pt-2">
+          {canManageTasks && onDelete && (
+            <span title={task.status === "Done" ? "Completed tasks cannot be deleted." : undefined}>
+              <Button
+                variant="danger"
+                disabled={taskMissingFromList || task.status === "Done"}
+                onClick={() => onDelete(task)}
+              >
+                Delete Task
+              </Button>
+            </span>
+          )}
           {canManageTasks && (
             <Button
               variant="outline"

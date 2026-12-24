@@ -11,6 +11,10 @@ export interface UsersDirectoryPanelProps {
   onRetry: () => void;
   onCreateClick: () => void;
   onResetPassword: (user: ManagedUserDto) => void;
+  onDeactivate: (user: ManagedUserDto) => void;
+  onReactivate?: (user: ManagedUserDto) => void;
+  canReactivateOrphan?: boolean;
+  onReassign?: (user: ManagedUserDto) => void;
 }
 
 export function UsersDirectoryPanel({
@@ -20,7 +24,11 @@ export function UsersDirectoryPanel({
   showAdminColumn,
   onRetry,
   onCreateClick,
-  onResetPassword
+  onResetPassword,
+  onDeactivate,
+  onReactivate,
+  canReactivateOrphan = false,
+  onReassign
 }: UsersDirectoryPanelProps) {
   return (
     <div className="flex flex-col gap-4">
@@ -92,16 +100,58 @@ export function UsersDirectoryPanel({
                   </Badge>
                 </TableCell>
                 <TableCell className="text-right">
-                  <span title={user.isActive ? undefined : "Inactive user"}>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={!user.isActive}
-                      onClick={() => onResetPassword(user)}
-                    >
-                      Reset password
-                    </Button>
-                  </span>
+                  <div className="flex items-center justify-end gap-2">
+                    {onReassign && (
+                      <span title={user.isActive ? undefined : "Inactive user"}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={!user.isActive}
+                          onClick={() => onReassign(user)}
+                        >
+                          Reassign
+                        </Button>
+                      </span>
+                    )}
+                    <span title={user.isActive ? undefined : "Inactive user"}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!user.isActive}
+                        onClick={() => onResetPassword(user)}
+                      >
+                        Reset password
+                      </Button>
+                    </span>
+                    {user.isActive ? (
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        onClick={() => onDeactivate(user)}
+                      >
+                        Deactivate
+                      </Button>
+                    ) : (
+                      onReactivate && (
+                        <span
+                          title={
+                            !user.adminIsActive && !canReactivateOrphan
+                              ? "Owner Admin is inactive"
+                              : undefined
+                          }
+                        >
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={!user.adminIsActive && !canReactivateOrphan}
+                            onClick={() => onReactivate(user)}
+                          >
+                            Reactivate
+                          </Button>
+                        </span>
+                      )
+                    )}
+                  </div>
                 </TableCell>
               </TableRow>
             ))}

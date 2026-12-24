@@ -49,16 +49,48 @@ export interface ReassignTeamResultDto {
   tasksReassigned: number;
 }
 
+export interface ReassignUserRequest {
+  targetAdminId: string;
+}
+
+export interface ReassignUserResultDto {
+  userId: string;
+  oldAdminId: string;
+  newAdminId: string;
+  tasksUnassigned: number;
+}
+
+export interface DeletedTeamDto {
+  id: string;
+  name: string;
+  adminId: string;
+  adminEmail: string;
+  adminIsActive: boolean;
+  deletedById: string | null;
+  deletedByEmail: string | null;
+  deletedAt: string;
+  taskCount: number;
+}
+
+export interface RestoreTeamRequest {
+  targetAdminId?: string | null;
+}
+
 export interface ManagedUserDto {
   id: string;
   email: string;
   role: SystemRole;
   adminId: string;
   adminEmail: string;
+  adminIsActive: boolean;
   isActive: boolean;
   mustChangePassword: boolean;
   isTeamLead: boolean;
   createdAt: string;
+}
+
+export interface ReactivateUserRequest {
+  targetAdminId?: string | null;
 }
 
 export interface CreateUserRequest {
@@ -193,4 +225,18 @@ export interface UpdateTaskRequest {
 export interface UpdateTaskStatusRequest {
   status: WorkStatus;
   rowVersion: string;
+}
+
+export interface DeletedTaskDto {
+  id: string;
+  teamId: string;
+  title: string;
+  status: WorkStatus;
+  priority: TaskPriority;
+  assigneeId: string | null;
+  assigneeEmail: string | null;
+  assigneeIsActive: boolean;
+  deletedById: string | null;
+  deletedByEmail: string | null;
+  deletedAt: string;
 }

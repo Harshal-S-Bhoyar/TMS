@@ -81,7 +81,9 @@ export interface BuildTaskColumnsParams {
   canManageTasks: boolean;
   onOpenDetail: (task: TaskDto) => void;
   onEdit: (task: TaskDto) => void;
-  onStatusError: (message: string) => void;
+  onDelete?: (task: TaskDto) => void;
+  onStatusError: (message: string, taskId?: string) => void;
+  onStatusSuccess?: (taskId: string) => void;
 }
 
 export function buildTaskColumns({
@@ -90,7 +92,9 @@ export function buildTaskColumns({
   canManageTasks,
   onOpenDetail,
   onEdit,
-  onStatusError
+  onDelete,
+  onStatusError,
+  onStatusSuccess
 }: BuildTaskColumnsParams): ColumnDef<Record<string, never>, TaskDto, unknown>[] {
   const columns: ColumnDef<Record<string, never>, TaskDto, unknown>[] = [
     {
@@ -128,7 +132,8 @@ export function buildTaskColumns({
             teamId={teamId}
             task={row.original}
             currentUserId={currentUserId}
-            onError={onStatusError}
+            onError={(message) => onStatusError(message, row.original.id)}
+            onSuccess={(updated) => onStatusSuccess?.(updated.id)}
           />
         </div>
       )
@@ -175,18 +180,38 @@ export function buildTaskColumns({
     columns.push({
       id: "actions",
       header: "Actions",
-      cell: ({ row }) => (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={(event) => {
-            event.stopPropagation();
-            onEdit(row.original);
-          }}
-        >
-          Edit
-        </Button>
-      )
+      cell: ({ row }) => {
+        const isDone = row.original.status === "Done";
+        return (
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={(event) => {
+                event.stopPropagation();
+                onEdit(row.original);
+              }}
+            >
+              Edit
+            </Button>
+            {onDelete && (
+              <span title={isDone ? "Completed tasks cannot be deleted." : undefined}>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  disabled={isDone}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onDelete(row.original);
+                  }}
+                >
+                  Delete
+                </Button>
+              </span>
+            )}
+          </div>
+        );
+      }
     });
   }
 

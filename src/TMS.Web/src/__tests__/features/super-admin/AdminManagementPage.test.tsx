@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -210,5 +210,166 @@ describe("AdminManagementPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.queryByText(generated)).not.toBeInTheDocument());
+  });
+
+  it("disables Deactivate on busy/inactive Admins with tooltips, surfaces 409 error, and deactivates clean Admin", async () => {
+    let cleanActive = true;
+    let failDeactivate = true;
+    server.use(
+      http.get(`${API_URL}/api/auth/antiforgery`, () => HttpResponse.json({ token: "csrf-1" })),
+      http.get(`${API_URL}/api/super-admin/admins`, () =>
+        HttpResponse.json([
+          { id: "a1", email: "teamsonly@example.com", isActive: true, teamCount: 1, activeUserCount: 0, createdAt: "2026-01-01T00:00:00Z" },
+          { id: "a2", email: "usersonly@example.com", isActive: true, teamCount: 0, activeUserCount: 1, createdAt: "2026-01-01T00:00:00Z" },
+          { id: "a3", email: "clean@example.com", isActive: cleanActive, teamCount: 0, activeUserCount: 0, createdAt: "2026-01-01T00:00:00Z" },
+          { id: "a4", email: "inactive@example.com", isActive: false, teamCount: 0, activeUserCount: 0, createdAt: "2026-01-01T00:00:00Z" }
+        ])
+      ),
+      http.patch(`${API_URL}/api/super-admin/admins/a3/deactivate`, () => {
+        if (failDeactivate) {
+          return HttpResponse.json(
+            { status: 409, title: "Admin still has active users or teams." },
+            { status: 409 }
+          );
+        }
+        cleanActive = false;
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+
+    renderPage();
+    await waitFor(() => expect(screen.getByText("teamsonly@example.com")).toBeInTheDocument());
+
+    const deactivateButtons = screen.getAllByRole("button", { name: "Deactivate" });
+    expect(deactivateButtons).toHaveLength(3);
+    expect(deactivateButtons[0]).toBeDisabled();
+    expect(deactivateButtons[0].parentElement).toHaveAttribute(
+      "title",
+      "Reassign all teams and deactivate all active users first."
+    );
+    expect(deactivateButtons[1]).toBeDisabled();
+    expect(deactivateButtons[1].parentElement).toHaveAttribute(
+      "title",
+      "Reassign all teams and deactivate all active users first."
+    );
+    expect(deactivateButtons[2]).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "Reactivate" })).not.toBeDisabled();
+
+    fireEvent.click(deactivateButtons[2]);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Deactivate" }));
+
+    await waitFor(() =>
+      expect(within(dialog).getByRole("alert")).toHaveTextContent(
+        "Admin still has active users or teams."
+      )
+    );
+
+    failDeactivate = false;
+    fireEvent.click(within(dialog).getByRole("button", { name: "Deactivate" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Reactivate" })).toHaveLength(2));
+  });
+
+  it("reactivates an inactive Admin via ConfirmDialog calling PATCH /api/users/{id}/reactivate", async () => {
+    let isActive = false;
+    let shouldFail = true;
+    server.use(
+      http.get(`${API_URL}/api/auth/antiforgery`, () => HttpResponse.json({ token: "csrf-1" })),
+      http.get(`${API_URL}/api/super-admin/admins`, () =>
+        HttpResponse.json([
+          { id: "a2", email: "inactive@example.com", isActive, teamCount: 0, activeUserCount: 0, createdAt: "2026-01-01T00:00:00Z" }
+        ])
+      ),
+      http.patch(`${API_URL}/api/users/a2/reactivate`, () => {
+        if (shouldFail) {
+          return HttpResponse.json(
+            { status: 409, title: "Concurrent update." },
+            { status: 409 }
+          );
+        }
+        isActive = true;
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+
+    renderPage();
+    await waitFor(() => expect(screen.getByText("inactive@example.com")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "Reactivate" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reactivate" }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole("alert")).toHaveTextContent("Concurrent update.")
+    );
+
+    shouldFail = false;
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reactivate" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Deactivate" })).toBeInTheDocument());
+  });
+
+  it("invalidates users query when useDeactivateAdmin succeeds or hits 404/409", async () => {
+    let deactivateStatus = 204;
+    let usersFetchCount = 0;
+
+    server.use(
+      http.get(`${API_URL}/api/auth/antiforgery`, () => HttpResponse.json({ token: "csrf-1" })),
+      http.get(`${API_URL}/api/super-admin/admins`, () =>
+        HttpResponse.json([
+          { id: "a3", email: "clean@example.com", isActive: true, teamCount: 0, activeUserCount: 0, createdAt: "2026-01-01T00:00:00Z" }
+        ])
+      ),
+      http.get(`${API_URL}/api/users`, () => {
+        usersFetchCount += 1;
+        return HttpResponse.json([]);
+      }),
+      http.patch(`${API_URL}/api/super-admin/admins/a3/deactivate`, () =>
+        deactivateStatus === 204
+          ? new HttpResponse(null, { status: 204 })
+          : HttpResponse.json({ status: deactivateStatus, title: "Conflict." }, { status: deactivateStatus })
+      )
+    );
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(["users", "all"], []);
+    const invalidateSpy = { count: 0 };
+    const origInvalidate = queryClient.invalidateQueries.bind(queryClient);
+    queryClient.invalidateQueries = ((filters?: unknown, options?: unknown) => {
+      if (
+        filters &&
+        typeof filters === "object" &&
+        "queryKey" in filters &&
+        Array.isArray((filters as { queryKey?: unknown[] }).queryKey) &&
+        (filters as { queryKey: unknown[] }).queryKey[0] === "users"
+      ) {
+        invalidateSpy.count += 1;
+      }
+      return origInvalidate(filters as Parameters<typeof origInvalidate>[0], options as Parameters<typeof origInvalidate>[1]);
+    }) as typeof queryClient.invalidateQueries;
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AdminManagementPage />
+      </QueryClientProvider>
+    );
+    await waitFor(() => expect(screen.getByText("clean@example.com")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "Deactivate" }));
+    let dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Deactivate" }));
+    await waitFor(() => expect(invalidateSpy.count).toBe(1));
+
+    deactivateStatus = 409;
+    fireEvent.click(screen.getByRole("button", { name: "Deactivate" }));
+    dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Deactivate" }));
+    await waitFor(() => expect(invalidateSpy.count).toBe(2));
+
+    deactivateStatus = 404;
+    fireEvent.click(within(dialog).getByRole("button", { name: "Deactivate" }));
+    await waitFor(() => expect(invalidateSpy.count).toBe(3));
+    expect(usersFetchCount).toBeGreaterThanOrEqual(0);
   });
 });

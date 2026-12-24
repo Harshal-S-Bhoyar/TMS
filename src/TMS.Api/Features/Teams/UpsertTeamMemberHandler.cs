@@ -78,9 +78,11 @@ public sealed class UpsertTeamMemberHandler
             return Result<TeamMemberDto>.Fail(StatusCodes.Status404NotFound, "Team not found.");
         }
 
+        // Hold an update lock on target user so concurrent deactivation serializes before membership work
         User? user = await _db.Users
+            .FromSqlInterpolated($"SELECT * FROM Users WITH (UPDLOCK, HOLDLOCK) WHERE Id = {userId}")
             .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Id == userId, ct);
+            .FirstOrDefaultAsync(ct);
 
         if (user == null)
         {

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using TMS.Api.Common.Auth;
 using TMS.Api.Common.Errors;
 using TMS.Api.DTOs.Teams;
@@ -7,6 +8,7 @@ using TMS.Api.DTOs.Teams;
 namespace TMS.Api.Features.Teams;
 
 [ApiController]
+[Authorize]
 [Route("api/teams")]
 public sealed class TeamsController : ApiControllerBase
 {
@@ -21,6 +23,17 @@ public sealed class TeamsController : ApiControllerBase
         return ToActionResult(result);
     }
 
+    [HttpGet("trash")]
+    [Authorize(Policy = Policies.SuperAdminOnly)]
+    public async Task<IActionResult> GetTeamTrash(
+        [FromQuery] Guid? adminId,
+        [FromServices] GetTeamTrashHandler handler,
+        CancellationToken ct)
+    {
+        Result<List<DeletedTeamDto>> result = await handler.HandleAsync(adminId, ct);
+        return ToActionResult(result);
+    }
+
     [HttpPost]
     [Authorize(Policy = Policies.AdminOrSuperAdmin)]
     public async Task<IActionResult> CreateTeam(
@@ -30,6 +43,29 @@ public sealed class TeamsController : ApiControllerBase
     {
         Result<TeamDto> result = await handler.HandleAsync(request, ct);
         return ToActionResult(result, StatusCodes.Status201Created);
+    }
+
+    [HttpDelete("{teamId:guid}")]
+    [Authorize(Policy = Policies.SuperAdminOnly)]
+    public async Task<IActionResult> DeleteTeam(
+        Guid teamId,
+        [FromServices] DeleteTeamHandler handler,
+        CancellationToken ct)
+    {
+        Result result = await handler.HandleAsync(teamId, ct);
+        return ToActionResult(result, StatusCodes.Status204NoContent);
+    }
+
+    [HttpPost("{teamId:guid}/restore")]
+    [Authorize(Policy = Policies.SuperAdminOnly)]
+    public async Task<IActionResult> RestoreTeam(
+        Guid teamId,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RestoreTeamRequest? request,
+        [FromServices] RestoreTeamHandler handler,
+        CancellationToken ct)
+    {
+        Result<TeamDto> result = await handler.HandleAsync(teamId, request, ct);
+        return ToActionResult(result);
     }
 
     [HttpGet("{teamId}/assignees")]

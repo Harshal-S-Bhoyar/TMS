@@ -56,6 +56,7 @@ describe("TaskDetailModal", () => {
           canManageTasks={false}
           taskMissingFromList={false}
           onEdit={vi.fn()}
+          onDelete={vi.fn()}
         />
       </QueryClientProvider>
     );
@@ -69,6 +70,7 @@ describe("TaskDetailModal", () => {
     expect(screen.getByText(/assignee@example.com changed To Do → In Progress/)).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit Task" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete Task" })).not.toBeInTheDocument();
   });
 
   it("shows editable StatusDropdown for assignee, surfaces dialog-local error, and resets error on task change", async () => {
@@ -131,6 +133,7 @@ describe("TaskDetailModal", () => {
           canManageTasks={true}
           taskMissingFromList={true}
           onEdit={vi.fn()}
+          onDelete={vi.fn()}
         />
       </QueryClientProvider>
     );
@@ -138,6 +141,7 @@ describe("TaskDetailModal", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/no longer visible/i);
     expect(screen.getByRole("combobox", { name: "Status for Long Task Title" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Edit Task" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Delete Task" })).toBeDisabled();
   });
 
   it("calls onEdit for managers when task is present and updates live when prop changes", () => {
@@ -177,5 +181,50 @@ describe("TaskDetailModal", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Live Renamed Task" })).toBeInTheDocument();
+  });
+
+  it("shows Delete Task when canManageTasks and disables it on Done tasks", () => {
+    const onDelete = vi.fn();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <TaskDetailModal
+          open={true}
+          onOpenChange={vi.fn()}
+          teamId="t1"
+          task={makeTask({ status: "InProgress" })}
+          currentUserId="u1"
+          canManageTasks={true}
+          taskMissingFromList={false}
+          onEdit={vi.fn()}
+          onDelete={onDelete}
+        />
+      </QueryClientProvider>
+    );
+
+    const activeDeleteBtn = screen.getByRole("button", { name: "Delete Task" });
+    expect(activeDeleteBtn).not.toBeDisabled();
+    fireEvent.click(activeDeleteBtn);
+    expect(onDelete).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <TaskDetailModal
+          open={true}
+          onOpenChange={vi.fn()}
+          teamId="t1"
+          task={makeTask({ status: "Done" })}
+          currentUserId="u1"
+          canManageTasks={true}
+          taskMissingFromList={false}
+          onEdit={vi.fn()}
+          onDelete={onDelete}
+        />
+      </QueryClientProvider>
+    );
+
+    const doneDeleteBtn = screen.getByRole("button", { name: "Delete Task" });
+    expect(doneDeleteBtn).toBeDisabled();
+    expect(doneDeleteBtn.parentElement).toHaveAttribute("title", "Completed tasks cannot be deleted.");
   });
 });

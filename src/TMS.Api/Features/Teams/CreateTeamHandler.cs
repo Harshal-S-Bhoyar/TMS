@@ -1,5 +1,7 @@
+using System.Data;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using TMS.Api.Common.Auth;
 using TMS.Api.Common.Data;
 using TMS.Api.Common.Data.Entities;
@@ -65,12 +67,18 @@ public sealed class CreateTeamHandler
             targetAdminId = _currentUser.AdminId.Value;
         }
 
+        // Lock target Admin row so concurrent deactivation cannot leave an orphaned team
+        await using IDbContextTransaction transaction =
+            await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+
         User? targetAdmin = await _db.Users
+            .FromSqlInterpolated($"SELECT * FROM Users WITH (UPDLOCK, HOLDLOCK) WHERE Id = {targetAdminId}")
             .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Id == targetAdminId, ct);
+            .FirstOrDefaultAsync(ct);
 
         if (targetAdmin == null || !targetAdmin.IsActive || targetAdmin.Role != SystemRole.Admin)
         {
+            await transaction.RollbackAsync(ct);
             return Result<TeamDto>.Fail(
                 StatusCodes.Status422UnprocessableEntity,
                 "Target Admin must be an active Admin account.");
@@ -83,6 +91,7 @@ public sealed class CreateTeamHandler
 
         if (duplicateExists)
         {
+            await transaction.RollbackAsync(ct);
             return Result<TeamDto>.Fail(
                 StatusCodes.Status409Conflict,
                 "A team with this name already exists for this Admin.");
@@ -98,6 +107,7 @@ public sealed class CreateTeamHandler
 
         _db.Teams.Add(team);
         await _db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         SemaphoreSlim teamLock = _tracker.GetTeamLock(team.Id);
         await teamLock.WaitAsync(CancellationToken.None);

@@ -36,7 +36,7 @@ function isRoleAllowedForPath(user: UserDto, pathname: string): boolean {
     return user.role === "Admin";
   }
 
-  if (pathname === "/teams") {
+  if (pathname === "/teams" || pathname === "/trash") {
     return user.role === "Admin" || user.role === "SuperAdmin";
   }
 
@@ -71,6 +71,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
     pathname === "/super-admin" ||
     pathname === "/admin" ||
     pathname === "/teams" ||
+    pathname === "/trash" ||
     TEAM_TASKS_ROUTE_PATTERN.test(pathname) ||
     pathname === "/team-lead" ||
     pathname === "/member";
