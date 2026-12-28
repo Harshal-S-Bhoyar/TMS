@@ -4,7 +4,13 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { createElement, type ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { ADMINS_QUERY_KEY, useAdmins, useCreateAdmin, useReassignTeam } from "../../../features/super-admin/useAdmins";
+import {
+  ADMINS_QUERY_KEY,
+  useAdmins,
+  useCreateAdmin,
+  useDeactivateAdmin,
+  useReassignTeam
+} from "../../../features/super-admin/useAdmins";
 import { clearCsrfTokenCache, resetApiHandlers } from "../../../lib/apiClient";
 
 const API_URL = "https://localhost:7001";
@@ -68,5 +74,39 @@ describe("useAdmins hooks", () => {
     expect(spy).toHaveBeenCalledWith({ queryKey: ["users"] });
     expect(spy).toHaveBeenCalledWith({ queryKey: ["team-tasks", "t1"] });
     expect(spy).toHaveBeenCalledWith({ queryKey: ["team-assignees", "t1"] });
+  });
+
+  it("useDeactivateAdmin invalidates admins and users on 204/404/409 only", async () => {
+    let statusToReturn = 204;
+    server.use(
+      http.get(`${API_URL}/api/auth/antiforgery`, () => HttpResponse.json({ token: "csrf-1" })),
+      http.patch(`${API_URL}/api/super-admin/admins/a3/deactivate`, () =>
+        statusToReturn === 204
+          ? new HttpResponse(null, { status: 204 })
+          : HttpResponse.json({ status: statusToReturn, title: "Error" }, { status: statusToReturn })
+      )
+    );
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const spy = vi.spyOn(queryClient, "invalidateQueries");
+    const wrapper = createWrapper(queryClient);
+    const { result } = renderHook(() => useDeactivateAdmin(), { wrapper });
+
+    await result.current.mutateAsync("a3");
+    expect(spy).toHaveBeenCalledWith({ queryKey: ADMINS_QUERY_KEY });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["users"] });
+
+    for (const errStatus of [404, 409]) {
+      spy.mockClear();
+      statusToReturn = errStatus;
+      await expect(result.current.mutateAsync("a3")).rejects.toMatchObject({ status: errStatus });
+      expect(spy).toHaveBeenCalledWith({ queryKey: ADMINS_QUERY_KEY });
+      expect(spy).toHaveBeenCalledWith({ queryKey: ["users"] });
+    }
+
+    spy.mockClear();
+    statusToReturn = 500;
+    await expect(result.current.mutateAsync("a3")).rejects.toMatchObject({ status: 500 });
+    expect(spy).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AdminManagementPage } from "../../../features/super-admin/AdminManagementPage";
 import { clearCsrfTokenCache, resetApiHandlers } from "../../../lib/apiClient";
 
@@ -275,6 +275,7 @@ describe("AdminManagementPage", () => {
   it("reactivates an inactive Admin via ConfirmDialog calling PATCH /api/users/{id}/reactivate", async () => {
     let isActive = false;
     let shouldFail = true;
+    const requestBodies: string[] = [];
     server.use(
       http.get(`${API_URL}/api/auth/antiforgery`, () => HttpResponse.json({ token: "csrf-1" })),
       http.get(`${API_URL}/api/super-admin/admins`, () =>
@@ -282,7 +283,8 @@ describe("AdminManagementPage", () => {
           { id: "a2", email: "inactive@example.com", isActive, teamCount: 0, activeUserCount: 0, createdAt: "2026-01-01T00:00:00Z" }
         ])
       ),
-      http.patch(`${API_URL}/api/users/a2/reactivate`, () => {
+      http.patch(`${API_URL}/api/users/a2/reactivate`, async ({ request }) => {
+        requestBodies.push(await request.text());
         if (shouldFail) {
           return HttpResponse.json(
             { status: 409, title: "Concurrent update." },
@@ -308,11 +310,11 @@ describe("AdminManagementPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Reactivate" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole("button", { name: "Deactivate" })).toBeInTheDocument());
+    expect(requestBodies).toEqual(["", ""]);
   });
 
   it("invalidates users query when useDeactivateAdmin succeeds or hits 404/409", async () => {
     let deactivateStatus = 204;
-    let usersFetchCount = 0;
 
     server.use(
       http.get(`${API_URL}/api/auth/antiforgery`, () => HttpResponse.json({ token: "csrf-1" })),
@@ -321,10 +323,6 @@ describe("AdminManagementPage", () => {
           { id: "a3", email: "clean@example.com", isActive: true, teamCount: 0, activeUserCount: 0, createdAt: "2026-01-01T00:00:00Z" }
         ])
       ),
-      http.get(`${API_URL}/api/users`, () => {
-        usersFetchCount += 1;
-        return HttpResponse.json([]);
-      }),
       http.patch(`${API_URL}/api/super-admin/admins/a3/deactivate`, () =>
         deactivateStatus === 204
           ? new HttpResponse(null, { status: 204 })
@@ -333,21 +331,7 @@ describe("AdminManagementPage", () => {
     );
 
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    queryClient.setQueryData(["users", "all"], []);
-    const invalidateSpy = { count: 0 };
-    const origInvalidate = queryClient.invalidateQueries.bind(queryClient);
-    queryClient.invalidateQueries = ((filters?: unknown, options?: unknown) => {
-      if (
-        filters &&
-        typeof filters === "object" &&
-        "queryKey" in filters &&
-        Array.isArray((filters as { queryKey?: unknown[] }).queryKey) &&
-        (filters as { queryKey: unknown[] }).queryKey[0] === "users"
-      ) {
-        invalidateSpy.count += 1;
-      }
-      return origInvalidate(filters as Parameters<typeof origInvalidate>[0], options as Parameters<typeof origInvalidate>[1]);
-    }) as typeof queryClient.invalidateQueries;
+    const spy = vi.spyOn(queryClient, "invalidateQueries");
 
     render(
       <QueryClientProvider client={queryClient}>
@@ -359,17 +343,18 @@ describe("AdminManagementPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Deactivate" }));
     let dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Deactivate" }));
-    await waitFor(() => expect(invalidateSpy.count).toBe(1));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ["users"] }));
 
+    spy.mockClear();
     deactivateStatus = 409;
     fireEvent.click(screen.getByRole("button", { name: "Deactivate" }));
     dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Deactivate" }));
-    await waitFor(() => expect(invalidateSpy.count).toBe(2));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ["users"] }));
 
+    spy.mockClear();
     deactivateStatus = 404;
     fireEvent.click(within(dialog).getByRole("button", { name: "Deactivate" }));
-    await waitFor(() => expect(invalidateSpy.count).toBe(3));
-    expect(usersFetchCount).toBeGreaterThanOrEqual(0);
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ["users"] }));
   });
 });

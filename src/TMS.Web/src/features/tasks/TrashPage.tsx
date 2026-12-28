@@ -141,14 +141,9 @@ export function TrashPage() {
   return (
     <section className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="font-[Space_Grotesk] text-2xl font-medium text-[var(--md-sys-color-on-surface)]">
-            Trash
-          </h1>
-          <p className="mt-1 text-sm text-[var(--md-sys-color-on-surface-variant)]">
-            View and restore soft-deleted items within your scope.
-          </p>
-        </div>
+        <h1 className="font-display text-2xl font-medium text-[var(--md-sys-color-on-surface)]">
+          Trash
+        </h1>
         {activeTab === "tasks" && !teamsQuery.isError && teams.length > 0 && (
           <div className="flex items-center gap-2 text-sm text-[var(--md-sys-color-on-surface-variant)]">
             <span>Team</span>
@@ -176,7 +171,7 @@ export function TrashPage() {
               setActiveTab("tasks");
             }}
             className={[
-              "border-b-2 px-4 py-2 text-sm font-medium cursor-pointer",
+              "min-h-11 border-b-2 px-4 text-sm font-medium cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--md-sys-color-primary)]",
               activeTab === "tasks"
                 ? "border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-primary)]"
                 : "border-transparent text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]"
@@ -194,7 +189,7 @@ export function TrashPage() {
               setActiveTab("teams");
             }}
             className={[
-              "border-b-2 px-4 py-2 text-sm font-medium cursor-pointer",
+              "min-h-11 border-b-2 px-4 text-sm font-medium cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--md-sys-color-primary)]",
               activeTab === "teams"
                 ? "border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-primary)]"
                 : "border-transparent text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]"

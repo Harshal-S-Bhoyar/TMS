@@ -1,4 +1,4 @@
-import { Badge } from "../../components/ui/badge";
+import { Badge, PriorityChip, StatusChip } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import {
   Table,
@@ -9,7 +9,7 @@ import {
   TableRow
 } from "../../components/ui/table";
 import type { DeletedTaskDto } from "../../types/api";
-import { formatDateTime, formatStatusLabel, getPriorityVariant } from "./taskColumns";
+import { formatDateTime } from "./taskColumns";
 
 interface TrashTableProps {
   items: DeletedTaskDto[];
@@ -36,10 +36,10 @@ export function TrashTable({ items, isPending, onRestore }: TrashTableProps) {
           <TableRow key={item.id}>
             <TableCell className="font-medium">{item.title}</TableCell>
             <TableCell>
-              <Badge variant="neutral">{formatStatusLabel(item.status)}</Badge>
+              <StatusChip status={item.status} />
             </TableCell>
             <TableCell>
-              <Badge variant={getPriorityVariant(item.priority)}>{item.priority}</Badge>
+              <PriorityChip priority={item.priority} />
             </TableCell>
             <TableCell>
               {item.assigneeEmail ? (

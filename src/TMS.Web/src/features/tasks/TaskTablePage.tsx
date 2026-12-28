@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { tableFeatures, useTable } from "@tanstack/react-table";
 import { Navigate, useParams, useSearchParams } from "react-router-dom";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { Badge } from "../../components/ui/badge";
+import { StatusChip } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import {
   Table,
@@ -237,18 +237,13 @@ function TeamTasksView({
   return (
     <section className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-[Space_Grotesk] text-2xl font-medium text-[var(--md-sys-color-on-surface)]">
-            {activeTeam ? activeTeam.name : "Team tasks"}
-          </h1>
-          <p className="mt-1 text-sm text-[var(--md-sys-color-on-surface-variant)]">
-            Track work items, assignees, due dates, and status changes.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="neutral">To Do: {counts.toDo}</Badge>
-          <Badge variant="warning">In Progress: {counts.inProgress}</Badge>
-          <Badge variant="success">Done: {counts.done}</Badge>
+        <h1 className="font-display text-2xl font-medium text-[var(--md-sys-color-on-surface)]">
+          {activeTeam ? activeTeam.name : "Team tasks"}
+        </h1>
+        <div className="flex flex-wrap items-center gap-2 tabular-nums">
+          <StatusChip status="ToDo" label={`To Do: ${counts.toDo}`} />
+          <StatusChip status="InProgress" label={`In Progress: ${counts.inProgress}`} />
+          <StatusChip status="Done" label={`Done: ${counts.done}`} />
         </div>
       </div>
 
@@ -295,7 +290,15 @@ function TeamTasksView({
       />
 
       {(tasksQuery.isPending || (tasksQuery.isFetching && rows.length === 0 && totalCount > 0)) && (
-        <p className="py-6 text-sm text-[var(--md-sys-color-on-surface-variant)]">Loading tasks...</p>
+        <div className="rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] p-4">
+          <p className="sr-only">Loading tasks...</p>
+          <div className="flex flex-col gap-3" aria-hidden="true">
+            <div className="h-9 rounded bg-[var(--md-sys-color-surface-container-low)]" />
+            <div className="h-11 rounded bg-[var(--md-sys-color-surface-container)]" />
+            <div className="h-11 rounded bg-[var(--md-sys-color-surface-container)]" />
+            <div className="h-11 rounded bg-[var(--md-sys-color-surface-container)]" />
+          </div>
+        </div>
       )}
 
       {!tasksQuery.isPending && !tasksQuery.isError && rows.length === 0 && totalCount === 0 && (

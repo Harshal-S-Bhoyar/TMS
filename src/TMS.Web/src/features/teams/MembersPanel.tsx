@@ -22,7 +22,7 @@ export interface MembersPanelProps {
 export function MembersPanel({ team }: MembersPanelProps) {
   if (!team) {
     return (
-      <div className="rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-6">
+      <div className="rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-6">
         <p className="text-sm text-[var(--md-sys-color-on-surface-variant)]">
           Select a team to view and manage its members.
         </p>
@@ -75,7 +75,7 @@ function MembersPanelContent({ team }: { team: TeamDto }) {
   }
 
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] p-4">
+    <div className="flex flex-col gap-4 rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-medium text-[var(--md-sys-color-on-surface)]">{team.name} members</h2>

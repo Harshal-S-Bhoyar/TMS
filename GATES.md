@@ -28,11 +28,13 @@ Scope:
 - **Excludes:** New npm or NuGet packages, duplicate `/api/super-admin/admins/{userId}/reactivate` endpoint, restoring old `TeamMemberships` or task assignments, changing `PasswordHash` or `MustChangePassword` on reactivation, reusing deactivated email for a new user row, hard-deleting users, or altering already-applied migrations.
 - **Carry-over note:** Phase 7 (`ReassignUser` & Team Soft-Delete) uncommitted changes remain in the working tree; Phase 7 manual walkthrough stays included in `G7`.
 
-- [x] G1: Root solution (`TMS.slnx`), API, and test projects compile on .NET 10 with zero errors
+- [ ] G1: Root solution (`TMS.slnx`), API, and test projects compile on .NET 10 with zero errors
   CHECK: dotnet build TMS.slnx --nologo
   EXPECT: /0 Error\(s\)/
+  EVIDENCE: pending
 
-- [x] G2: Backend xUnit suite passes against local `TMS_Test`, including new `UserAndAdminReactivationTests`
+- [ ] G2: Backend xUnit suite passes against local `TMS_Test`, including new `UserAndAdminReactivationTests`
+  EVIDENCE: pending
   - Verifies:
     - `401` unauthenticated and non-`SuperAdmin` missing `AdminId` claim; `403` `TeamLead`/`Member`; `404` missing user/malformed GUID/cross-silo/`Admin`-targeting-`Admin`/`Admin`-targeting-`SuperAdmin` (including self-target `Admin` → `404`); `409` `SuperAdmin`-targeting-`SuperAdmin`, missing `AdminId` on `Standard`, and concurrent `user.AdminId != userHint.AdminId`.
     - Idempotent `204` when already active (with stale cache eviction); `400` if non-empty `targetAdminId` is passed for an active `Admin`, or a different `targetAdminId` for an active `Standard` user.
@@ -50,20 +52,24 @@ Scope:
   CHECK: node -e "const cp=require('child_process');cp.execSync('npx tsc --noEmit',{stdio:'inherit'});console.log('TYPECHECK_VERIFIED');"
   EXPECT: TYPECHECK_VERIFIED
   CWD: src/TMS.Web
+  EVIDENCE: automatic-evidence=v1; definition-sha256=bb41789672f47e9d97296fd99434a45ce13c18492ac024c560288b079bd9e75d; exit=0; EXPECT=matched; output-sha256=73e7ed0276c7c363543d2c40c2d63a19b1057d51f0f7ab71f6cd790653366b71; output-bytes=19; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\harshal.bhoyar\TMS_AI_Assignment\TMS\src\TMS.Web; path=239a1627869e/44 entries
 
 - [x] G4: Frontend Vitest + RTL + MSW v2 tests pass (existing 23 + new `ReactivateUserModal.test.tsx` >= 24; covers `TeamManagementPage.test.tsx`, `AdminManagementPage.test.tsx`, `ReactivateUserModal.test.tsx`, `useDeactivateAdmin` invalidating `["users"]`, `400`/`409`/`422` modal errors, and `selectedAdminId` reset)
   CHECK: node -e "const cp=require('child_process');const raw=cp.execSync('npm run test -- --run',{encoding:'utf8'});const out=raw.replace(/\x1b\[[0-9;]*m/g,'');process.stdout.write(raw);const m=out.match(/Test Files\s+(\d+)\s+passed/);const req=['TeamManagementPage.test.tsx','AdminManagementPage.test.tsx','ReactivateUserModal.test.tsx'];const missing=req.filter(f=>!out.includes(f));if(!m||Number(m[1])<24||/\b[1-9]\d*\s+(failed|skipped)\b/i.test(out)||missing.length){console.error('Missing/failed:',missing);process.exit(1);}console.log('FRONTEND_PHASE8_TESTS_VERIFIED');"
   EXPECT: FRONTEND_PHASE8_TESTS_VERIFIED
   CWD: src/TMS.Web
+  EVIDENCE: automatic-evidence=v1; definition-sha256=c4255ea49a84700ec146c247ec68a8cd97931c59308db6e112157d3c778b1539; exit=0; EXPECT=matched; output-sha256=9183cd290eb3d547e882874beb674f0949e7cce8143dab2e13bc08a5dba84d83; output-bytes=21533; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\harshal.bhoyar\TMS_AI_Assignment\TMS\src\TMS.Web; path=239a1627869e/44 entries
 
 - [x] G5: Frontend production Vite build succeeds and retains Brand Kit tokens/fonts
   CHECK: node -e "const fs=require('fs'),path=require('path'),cp=require('child_process');cp.execSync('npm run build',{stdio:'inherit'});const html=fs.readFileSync('dist/index.html','utf8');const cssDir='dist/assets';const cssFiles=fs.readdirSync(cssDir).filter(f=>f.endsWith('.css')).map(f=>fs.readFileSync(path.join(cssDir,f),'utf8')).join('\n');if(!html.includes('Space+Grotesk')||!html.includes('Inter')||!html.includes('Material+Symbols+Rounded')||!cssFiles.includes('--md-sys-color-primary'))process.exit(1);console.log('BRAND_KIT_VERIFIED');"
   EXPECT: BRAND_KIT_VERIFIED
   CWD: src/TMS.Web
+  EVIDENCE: automatic-evidence=v1; definition-sha256=49724b9feb594c3ce0a2e928d01d483562918323d434b6d180f378ffb8c94441; exit=0; EXPECT=matched; output-sha256=e446a82aaf820c84c86b2269de3c13a38c2caeb22c1a30887e86fc4b648e95a5; output-bytes=1603; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\harshal.bhoyar\TMS_AI_Assignment\TMS\src\TMS.Web; path=239a1627869e/44 entries
 
 - [x] G6: Scope boundaries, dependency allowlist/blocklist, and static hygiene
   CHECK: node -e "const fs=require('fs'),path=require('path');const required=['src/TMS.Api/DTOs/Users/ReactivateUserRequest.cs','src/TMS.Api/Features/Users/ReactivateUserHandler.cs','src/TMS.Web/src/features/teams/ReactivateUserModal.tsx'].filter(p=>!fs.existsSync(p));const bareIgnore=[];function walkApi(d){for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);if(e.isDirectory())walkApi(p);else if(/\.cs$/.test(e.name)){const t=fs.readFileSync(p,'utf8');if(/\.IgnoreQueryFilters\s*\(\s*\)/.test(t))bareIgnore.push(p);}}}walkApi('src/TMS.Api');const pkg=JSON.parse(fs.readFileSync('src/TMS.Web/package.json','utf8'));const deps=Object.keys({...pkg.dependencies,...pkg.devDependencies});const forbiddenDeps=['class-variance-authority','clsx','tailwind-merge','lucide-react','framer-motion','zod','react-hook-form','formik','axios','redux','zustand','jotai','sonner','react-hot-toast'];const badDeps=forbiddenDeps.filter(d=>deps.includes(d));const csproj=fs.readFileSync('src/TMS.Api/TMS.Api.csproj','utf8');const pkgCount=(csproj.match(/<PackageReference\b/g)||[]).length;const hits=[];function walkWeb(d){for(const e of fs.readdirSync(d,{withFileTypes:true})){if(e.name==='__tests__')continue;const p=path.join(d,e.name);if(e.isDirectory())walkWeb(p);else if(/\.(ts|tsx)$/.test(e.name)){const t=fs.readFileSync(p,'utf8');if(/\b(localStorage|sessionStorage|console\.log|animate-in)\b/.test(t))hits.push(p);}}}walkWeb('src/TMS.Web/src');if(required.length||bareIgnore.length||badDeps.length||pkgCount!==2||hits.length){console.error({required,bareIgnore,badDeps,pkgCount,hits});process.exit(1);}console.log('PHASE8_HYGIENE_VERIFIED');"
   EXPECT: PHASE8_HYGIENE_VERIFIED
+  EVIDENCE: automatic-evidence=v1; definition-sha256=fdd82011df9b9d65dec0e2efd4898593b68ac95d91a804ab57e4935382ce5235; exit=0; EXPECT=matched; output-sha256=6d56de59030c3cf5201ee84dae40bc59b68aab5ace960150bb25cf5a1cad6f76; output-bytes=24; shell=C:\WINDOWS\system32\cmd.exe; cwd=C:\Users\harshal.bhoyar\TMS_AI_Assignment\TMS; path=239a1627869e/44 entries
 
 - [ ] G7: Manual end-to-end browser walkthrough (Phase 8 reactivation + Phase 7 carry-over)
   - Verify as `SuperAdmin`: deactivate and reactivate an `Admin` (confirm `Users` tab reflects updated `adminIsActive` without a full page reload); deactivate and reactivate a `Standard` user under an active `Admin` (user can log in again with old password, remains unassigned); reactivate a `Standard` user whose owning `Admin` is inactive via `ReactivateUserModal` selecting another active `Admin` (moves `AdminId`, updates `activeUserCount`).

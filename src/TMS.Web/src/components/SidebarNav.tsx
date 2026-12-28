@@ -13,11 +13,12 @@ export interface SidebarNavProps {
 }
 
 function navLinkClass(isActive: boolean): string {
+  // Brand kit: sidebar rows use 12dp radius (rounded-xl), 44dp height, and secondary-container active fill
   if (isActive) {
-    return "flex items-center gap-2 rounded-full px-3 py-2 text-sm font-medium bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]";
+    return "flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)]";
   }
 
-  return "flex items-center gap-2 rounded-full px-3 py-2 text-sm font-medium text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)]";
+  return "flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)]";
 }
 
 export function SidebarNav({
@@ -47,8 +48,8 @@ export function SidebarNav({
       className="flex w-full shrink-0 flex-col gap-5 border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-4 md:w-64 md:border-b-0 md:border-r"
     >
       <section aria-label="Teams">
-        <h2 className="mb-2 px-3 text-xs font-medium uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-          TEAMS
+        <h2 className="mb-2 px-3 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+          Teams
         </h2>
         {teamsLoading && (
           <p className="px-3 text-xs text-[var(--md-sys-color-on-surface-variant)]">
@@ -97,8 +98,8 @@ export function SidebarNav({
 
       {isAdminOrSuperAdmin && (
         <section aria-label="Manage">
-          <h2 className="mb-2 px-3 text-xs font-medium uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-            MANAGE
+          <h2 className="mb-2 px-3 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+            Manage
           </h2>
           <Link to={manageTarget} className={navLinkClass(isManageActive)}>
             <span className="material-symbols-rounded text-base" aria-hidden="true">
@@ -117,8 +118,8 @@ export function SidebarNav({
 
       {isSuperAdmin && (
         <section aria-label="System">
-          <h2 className="mb-2 px-3 text-xs font-medium uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-            SYSTEM
+          <h2 className="mb-2 px-3 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+            System
           </h2>
           <Link to="/super-admin" className={navLinkClass(isAdminsActive)}>
             <span className="material-symbols-rounded text-base" aria-hidden="true">

@@ -90,7 +90,7 @@ export function UsersDirectoryPanel({
                   </Badge>
                 </TableCell>
                 <TableCell>
-                  <Badge variant={user.isTeamLead ? "primary" : "outline"}>
+                  <Badge variant={user.isTeamLead ? "secondary" : "outline"}>
                     {user.isTeamLead ? "Team Lead" : "Member"}
                   </Badge>
                 </TableCell>
@@ -125,7 +125,7 @@ export function UsersDirectoryPanel({
                     </span>
                     {user.isActive ? (
                       <Button
-                        variant="danger"
+                        variant="outline-danger"
                         size="sm"
                         onClick={() => onDeactivate(user)}
                       >

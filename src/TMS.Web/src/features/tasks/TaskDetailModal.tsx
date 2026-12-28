@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Badge } from "../../components/ui/badge";
+import { PriorityChip, StatusChip } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Dialog } from "../../components/ui/dialog";
 import type { TaskDto } from "../../types/api";
@@ -7,9 +7,7 @@ import { StatusDropdown } from "./StatusDropdown";
 import {
   formatDateTime,
   formatDueDate,
-  formatStatusAttribution,
-  formatStatusLabel,
-  getPriorityVariant
+  formatStatusAttribution
 } from "./taskColumns";
 
 interface TaskDetailModalProps {
@@ -54,13 +52,6 @@ export function TaskDetailModal({
 
   if (!task) {
     return null;
-  }
-
-  let statusVariant: "success" | "warning" | "neutral" = "neutral";
-  if (task.status === "Done") {
-    statusVariant = "success";
-  } else if (task.status === "InProgress") {
-    statusVariant = "warning";
   }
 
   return (
@@ -127,7 +118,7 @@ export function TaskDetailModal({
                 }}
               />
             ) : (
-              <Badge variant={statusVariant}>{formatStatusLabel(task.status)}</Badge>
+              <StatusChip status={task.status} />
             )}
           </div>
 
@@ -135,7 +126,7 @@ export function TaskDetailModal({
             <p className="mb-1 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
               Priority
             </p>
-            <Badge variant={getPriorityVariant(task.priority)}>{task.priority}</Badge>
+            <PriorityChip priority={task.priority} />
           </div>
 
           <div className="min-w-0">
@@ -195,7 +186,7 @@ export function TaskDetailModal({
           {canManageTasks && onDelete && (
             <span title={task.status === "Done" ? "Completed tasks cannot be deleted." : undefined}>
               <Button
-                variant="danger"
+                variant="outline-danger"
                 disabled={taskMissingFromList || task.status === "Done"}
                 onClick={() => onDelete(task)}
               >

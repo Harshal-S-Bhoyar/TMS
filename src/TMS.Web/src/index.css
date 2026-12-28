@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: light;
   --md-sys-color-primary: #5044DF;
   --md-sys-color-on-primary: #FFFFFF;
   --md-sys-color-primary-container: #E3DFFF;
@@ -151,8 +152,23 @@ body {
   font-family: "Inter", Roboto, system-ui, sans-serif;
 }
 
-h1, h2, h3 {
+/* Brand kit: Space Grotesk is for Display, Headline, and Title large (22px+) */
+h1 {
   font-family: "Space Grotesk", system-ui, sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 .material-symbols-rounded {

@@ -82,14 +82,9 @@ export function TeamManagementPage() {
 
   return (
     <section className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-medium text-balance text-[var(--md-sys-color-on-surface)]">
-          Teams &amp; users
-        </h1>
-        <p className="mt-1 text-sm text-[var(--md-sys-color-on-surface-variant)]">
-          Manage team rosters, Team Lead assignments, and Standard user accounts.
-        </p>
-      </div>
+      <h1 className="font-display text-2xl font-medium text-balance text-[var(--md-sys-color-on-surface)]">
+        Teams &amp; users
+      </h1>
 
       {isSuperAdmin && adminsQuery.isError && (
         <div
@@ -112,7 +107,7 @@ export function TeamManagementPage() {
             aria-selected={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
             className={[
-              "border-b-2 px-4 py-2 text-sm font-medium cursor-pointer",
+              "min-h-11 border-b-2 px-4 text-sm font-medium cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--md-sys-color-primary)]",
               activeTab === tab.id
                 ? "border-[var(--md-sys-color-primary)] text-[var(--md-sys-color-primary)]"
                 : "border-transparent text-[var(--md-sys-color-on-surface-variant)] hover:text-[var(--md-sys-color-on-surface)]"

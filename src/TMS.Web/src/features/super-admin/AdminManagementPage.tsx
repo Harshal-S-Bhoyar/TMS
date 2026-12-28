@@ -25,14 +25,9 @@ export function AdminManagementPage() {
   return (
     <section className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-medium text-balance text-[var(--md-sys-color-on-surface)]">
-            Admin accounts
-          </h1>
-          <p className="mt-1 text-sm text-[var(--md-sys-color-on-surface-variant)]">
-            Manage isolated Admin scopes, reassign orphaned teams, and issue temporary passwords.
-          </p>
-        </div>
+        <h1 className="font-display text-2xl font-medium text-balance text-[var(--md-sys-color-on-surface)]">
+          Admin accounts
+        </h1>
         <Button onClick={() => setIsCreateOpen(true)}>
           <span className="material-symbols-rounded text-base" aria-hidden="true">person_add</span>
           Create Admin
@@ -118,7 +113,7 @@ export function AdminManagementPage() {
                       {admin.isActive ? (
                         <span title={deactivateTooltip}>
                           <Button
-                            variant="danger"
+                            variant="outline-danger"
                             size="sm"
                             disabled={hasDependencies}
                             onClick={() => {

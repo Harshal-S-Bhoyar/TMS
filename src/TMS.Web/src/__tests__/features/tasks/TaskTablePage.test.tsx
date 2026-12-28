@@ -118,7 +118,7 @@ describe("TaskTablePage", () => {
     expect(screen.getByText("In Progress: 1")).toBeInTheDocument();
     expect(screen.getByText("Done: 3")).toBeInTheDocument();
     expect(screen.getByText(/lead@example\.com changed To Do → In Progress at/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "+ New Task" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New Task" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Status for Verify billing" })).toBeDisabled();
@@ -229,7 +229,7 @@ describe("TaskTablePage", () => {
     );
 
     await waitFor(() => expect(screen.getByText("Verify billing")).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "+ New Task" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New Task" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("combobox", { name: "Filter by assignee" }));
@@ -570,7 +570,7 @@ describe("TaskTablePage", () => {
       "/teams/t1/tasks"
     );
 
-    await waitFor(() => expect(screen.getByRole("button", { name: "+ New Task" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "New Task" })).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "My Tasks" })).not.toBeInTheDocument();
   });
 
@@ -619,7 +619,7 @@ describe("TaskTablePage", () => {
       "/teams/t1/tasks"
     );
     await waitFor(() => expect(assigneeCalls).toEqual(["true"]));
-    fireEvent.click(screen.getByRole("button", { name: "+ New Task" }));
+    fireEvent.click(screen.getByRole("button", { name: "New Task" }));
     await screen.findByRole("dialog");
     await waitFor(() => expect(assigneeCalls).toEqual(["true", null]));
   });
@@ -719,7 +719,7 @@ describe("TaskTablePage", () => {
       "/teams/t1/tasks"
     );
     await waitFor(() => expect(assigneeCalls).toEqual([null]));
-    fireEvent.click(screen.getByRole("button", { name: "+ New Task" }));
+    fireEvent.click(screen.getByRole("button", { name: "New Task" }));
     await screen.findByRole("dialog");
     expect(assigneeCalls).toEqual([null]);
 
@@ -740,7 +740,7 @@ describe("TaskTablePage", () => {
       "/teams/t1/tasks"
     );
     await waitFor(() => expect(assigneeCalls).toEqual([null]));
-    fireEvent.click(screen.getByRole("button", { name: "+ New Task" }));
+    fireEvent.click(screen.getByRole("button", { name: "New Task" }));
     await screen.findByRole("dialog");
     expect(assigneeCalls).toEqual([null]);
   });

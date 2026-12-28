@@ -8,7 +8,9 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -151,9 +153,27 @@ public sealed class UserAndAdminReactivationTests : IAsyncLifetime
         using HttpClient superClient = CreateClient();
         string superCsrf = await LoginAsync(superClient, superAdmin.Email, "ValidPass1!");
 
+        // Prime stale auth cache before already-active 204 and confirm eviction without rotating SecurityStamp
+        Guid originalActiveStamp = activeWorker.SecurityStamp;
+        using (IServiceScope cacheScope = _factory.Services.CreateScope())
+        {
+            IMemoryCache cache = cacheScope.ServiceProvider.GetRequiredService<IMemoryCache>();
+            string cacheKey = $"auth-state:{activeWorker.Id:D}";
+            cache.Set(cacheKey, new UserAuthState(Guid.NewGuid(), IsActive: false, MustChangePassword: true), SecurityStampValidator.CreateCacheOptions());
+
+            Assert.Equal(HttpStatusCode.NoContent,
+                (await SendEmptyAsync(superClient, HttpMethod.Patch, $"/api/users/{activeWorker.Id}/reactivate", superCsrf)).StatusCode);
+
+            Assert.False(cache.TryGetValue(cacheKey, out UserAuthState? _));
+            AppDbContext db = cacheScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Guid currentStamp = await db.Users.AsNoTracking()
+                .Where(u => u.Id == activeWorker.Id)
+                .Select(u => u.SecurityStamp)
+                .SingleAsync();
+            Assert.Equal(originalActiveStamp, currentStamp);
+        }
+
         // Empty body, {}, null, and Guid.Empty all behave as omitted -> 204
-        Assert.Equal(HttpStatusCode.NoContent,
-            (await SendEmptyAsync(superClient, HttpMethod.Patch, $"/api/users/{activeWorker.Id}/reactivate", superCsrf)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent,
             (await SendRawJsonAsync(superClient, HttpMethod.Patch, $"/api/users/{activeWorker.Id}/reactivate", "{}", superCsrf)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent,
@@ -220,6 +240,14 @@ public sealed class UserAndAdminReactivationTests : IAsyncLifetime
             (await SendJsonAsync(adminClient, HttpMethod.Patch, $"/api/users/{worker.Id}/reactivate",
                 new ReactivateUserRequest { TargetAdminId = adminB.Id }, adminCsrf)).StatusCode);
 
+        // Prime stale inactive cache entry before reactivation and verify post-commit eviction
+        string workerCacheKey = $"auth-state:{worker.Id:D}";
+        using (IServiceScope cacheScope = _factory.Services.CreateScope())
+        {
+            IMemoryCache cache = cacheScope.ServiceProvider.GetRequiredService<IMemoryCache>();
+            cache.Set(workerCacheKey, new UserAuthState(originalStamp, IsActive: false, MustChangePassword: false), SecurityStampValidator.CreateCacheOptions());
+        }
+
         // Active owner with matching targetAdminId -> 204
         HttpResponseMessage reactivateResp = await SendJsonAsync(
             adminClient, HttpMethod.Patch, $"/api/users/{worker.Id}/reactivate",
@@ -228,6 +256,8 @@ public sealed class UserAndAdminReactivationTests : IAsyncLifetime
 
         using (IServiceScope scope = _factory.Services.CreateScope())
         {
+            IMemoryCache cache = scope.ServiceProvider.GetRequiredService<IMemoryCache>();
+            Assert.False(cache.TryGetValue(workerCacheKey, out UserAuthState? _));
             AppDbContext db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             User reloaded = await db.Users.AsNoTracking().SingleAsync(u => u.Id == worker.Id);
             Assert.True(reloaded.IsActive);
@@ -250,9 +280,13 @@ public sealed class UserAndAdminReactivationTests : IAsyncLifetime
     public async Task ReactivateUser_InactiveOwningAdminAndAdminReactivation_WorkCorrectly()
     {
         User superAdmin = await EnsureSuperAdminAsync("ValidPass1!");
-        User inactiveAdmin = await SeedUserAsync("AdminPass1!", SystemRole.Admin, isActive: false);
+        User inactiveAdmin = await SeedUserAsync("AdminPass1!", SystemRole.Admin, isActive: false, mustChangePassword: true);
         User activeAdmin = await SeedUserAsync("ValidPass1!", SystemRole.Admin, isActive: true);
-        User worker = await SeedUserAsync("WorkerPass1!", SystemRole.Standard, inactiveAdmin.Id, isActive: false);
+        User worker = await SeedUserAsync("WorkerPass1!", SystemRole.Standard, inactiveAdmin.Id, isActive: false, mustChangePassword: true);
+        string workerOriginalHash = worker.PasswordHash;
+        Guid workerOriginalStamp = worker.SecurityStamp;
+        string adminOriginalHash = inactiveAdmin.PasswordHash;
+        Guid adminOriginalStamp = inactiveAdmin.SecurityStamp;
 
         using HttpClient superClient = CreateClient();
         string superCsrf = await LoginAsync(superClient, superAdmin.Email, "ValidPass1!");
@@ -265,7 +299,7 @@ public sealed class UserAndAdminReactivationTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict,
             (await SendEmptyAsync(superClient, HttpMethod.Patch, $"/api/users/{worker.Id}/reactivate", superCsrf)).StatusCode);
 
-        // Missing, inactive, or non-Admin targetAdminId -> 422
+        // Missing, inactive, non-Admin, or SuperAdmin targetAdminId -> 422
         Assert.Equal(HttpStatusCode.UnprocessableEntity,
             (await SendJsonAsync(superClient, HttpMethod.Patch, $"/api/users/{worker.Id}/reactivate",
                 new ReactivateUserRequest { TargetAdminId = Guid.NewGuid() }, superCsrf)).StatusCode);
@@ -275,6 +309,9 @@ public sealed class UserAndAdminReactivationTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.UnprocessableEntity,
             (await SendJsonAsync(superClient, HttpMethod.Patch, $"/api/users/{worker.Id}/reactivate",
                 new ReactivateUserRequest { TargetAdminId = worker.Id }, superCsrf)).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await SendJsonAsync(superClient, HttpMethod.Patch, $"/api/users/{worker.Id}/reactivate",
+                new ReactivateUserRequest { TargetAdminId = superAdmin.Id }, superCsrf)).StatusCode);
 
         List<AdminDto> adminsBefore = (await superClient.GetFromJsonAsync<List<AdminDto>>("/api/super-admin/admins", JsonOptions))!;
         int targetCountBefore = adminsBefore.Single(a => a.Id == activeAdmin.Id).ActiveUserCount;
@@ -283,6 +320,17 @@ public sealed class UserAndAdminReactivationTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent,
             (await SendJsonAsync(superClient, HttpMethod.Patch, $"/api/users/{worker.Id}/reactivate",
                 new ReactivateUserRequest { TargetAdminId = activeAdmin.Id }, superCsrf)).StatusCode);
+
+        using (IServiceScope scope = _factory.Services.CreateScope())
+        {
+            AppDbContext db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            User reloadedWorker = await db.Users.AsNoTracking().SingleAsync(u => u.Id == worker.Id);
+            Assert.True(reloadedWorker.IsActive);
+            Assert.Equal(activeAdmin.Id, reloadedWorker.AdminId);
+            Assert.Equal(workerOriginalHash, reloadedWorker.PasswordHash);
+            Assert.True(reloadedWorker.MustChangePassword);
+            Assert.NotEqual(workerOriginalStamp, reloadedWorker.SecurityStamp);
+        }
 
         List<ManagedUserDto> usersAfter = (await superClient.GetFromJsonAsync<List<ManagedUserDto>>("/api/users", JsonOptions))!;
         ManagedUserDto movedUser = usersAfter.Single(u => u.Id == worker.Id);
@@ -293,6 +341,9 @@ public sealed class UserAndAdminReactivationTests : IAsyncLifetime
         List<AdminDto> adminsAfter = (await superClient.GetFromJsonAsync<List<AdminDto>>("/api/super-admin/admins", JsonOptions))!;
         Assert.Equal(targetCountBefore + 1, adminsAfter.Single(a => a.Id == activeAdmin.Id).ActiveUserCount);
 
+        using HttpClient movedWorkerClient = CreateClient();
+        await LoginAsync(movedWorkerClient, worker.Email, "WorkerPass1!");
+
         // Reactivating inactive Admin with non-empty targetAdminId -> 400
         Assert.Equal(HttpStatusCode.BadRequest,
             (await SendJsonAsync(superClient, HttpMethod.Patch, $"/api/users/{inactiveAdmin.Id}/reactivate",
@@ -301,6 +352,16 @@ public sealed class UserAndAdminReactivationTests : IAsyncLifetime
         // Reactivating inactive Admin with omitted targetAdminId -> 204 and Admin can log in
         Assert.Equal(HttpStatusCode.NoContent,
             (await SendEmptyAsync(superClient, HttpMethod.Patch, $"/api/users/{inactiveAdmin.Id}/reactivate", superCsrf)).StatusCode);
+
+        using (IServiceScope scope = _factory.Services.CreateScope())
+        {
+            AppDbContext db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            User reloadedAdmin = await db.Users.AsNoTracking().SingleAsync(u => u.Id == inactiveAdmin.Id);
+            Assert.True(reloadedAdmin.IsActive);
+            Assert.Equal(adminOriginalHash, reloadedAdmin.PasswordHash);
+            Assert.True(reloadedAdmin.MustChangePassword);
+            Assert.NotEqual(adminOriginalStamp, reloadedAdmin.SecurityStamp);
+        }
 
         using HttpClient adminClient = CreateClient();
         await LoginAsync(adminClient, inactiveAdmin.Email, "AdminPass1!");
@@ -321,24 +382,45 @@ public sealed class UserAndAdminReactivationTests : IAsyncLifetime
         using HttpClient client2 = CreateClient();
         string csrf2 = await LoginAsync(client2, superAdmin.Email, "ValidPass1!");
 
-        // Run concurrent calls targeting each other's rows and shared owner rows
+        // Cross-target the two user rows in opposite directions (user1 -> user2 and user2 -> user1)
+        // Sorted UPDLOCK acquisition in ReactivateUserHandler prevents SQL Server 1205 deadlocks.
         Task<HttpResponseMessage>[] tasks =
         [
             SendJsonAsync(client1, HttpMethod.Patch, $"/api/users/{worker1.Id}/reactivate",
+                new ReactivateUserRequest { TargetAdminId = worker2.Id }, csrf1),
+            SendJsonAsync(client2, HttpMethod.Patch, $"/api/users/{worker2.Id}/reactivate",
+                new ReactivateUserRequest { TargetAdminId = worker1.Id }, csrf2),
+            SendJsonAsync(client1, HttpMethod.Patch, $"/api/users/{worker1.Id}/reactivate",
                 new ReactivateUserRequest { TargetAdminId = adminA.Id }, csrf1),
             SendJsonAsync(client2, HttpMethod.Patch, $"/api/users/{worker2.Id}/reactivate",
-                new ReactivateUserRequest { TargetAdminId = adminB.Id }, csrf2),
-            SendJsonAsync(client1, HttpMethod.Patch, $"/api/users/{worker1.Id}/reactivate",
-                new ReactivateUserRequest { TargetAdminId = adminB.Id }, csrf1),
-            SendJsonAsync(client2, HttpMethod.Patch, $"/api/users/{worker2.Id}/reactivate",
-                new ReactivateUserRequest { TargetAdminId = adminA.Id }, csrf2)
+                new ReactivateUserRequest { TargetAdminId = adminB.Id }, csrf2)
         ];
 
         HttpResponseMessage[] responses = await Task.WhenAll(tasks);
         foreach (HttpResponseMessage resp in responses)
         {
             Assert.NotEqual(HttpStatusCode.InternalServerError, resp.StatusCode);
-            Assert.Contains(resp.StatusCode, new[] { HttpStatusCode.NoContent, HttpStatusCode.Conflict, HttpStatusCode.BadRequest });
+            string body = await resp.Content.ReadAsStringAsync();
+            // GlobalExceptionHandler maps SQL Server 1205 deadlocks to this exact title
+            Assert.DoesNotContain("Concurrent modification conflict", body, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(resp.StatusCode, new[]
+            {
+                HttpStatusCode.NoContent,
+                HttpStatusCode.Conflict,
+                HttpStatusCode.BadRequest,
+                HttpStatusCode.UnprocessableEntity
+            });
+        }
+
+        using (IServiceScope scope = _factory.Services.CreateScope())
+        {
+            AppDbContext db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            User reloaded1 = await db.Users.AsNoTracking().SingleAsync(u => u.Id == worker1.Id);
+            User reloaded2 = await db.Users.AsNoTracking().SingleAsync(u => u.Id == worker2.Id);
+            Assert.True(reloaded1.IsActive);
+            Assert.True(reloaded2.IsActive);
+            Assert.Contains(reloaded1.AdminId, new Guid?[] { adminA.Id, adminB.Id });
+            Assert.Contains(reloaded2.AdminId, new Guid?[] { adminA.Id, adminB.Id });
         }
     }
 
@@ -350,39 +432,70 @@ public sealed class UserAndAdminReactivationTests : IAsyncLifetime
         User ownerB = await SeedUserAsync("ValidPass1!", SystemRole.Admin, isActive: true);
         User worker = await SeedUserAsync("ValidPass1!", SystemRole.Standard, ownerA.Id, isActive: false);
 
-        // Hold an exclusive update lock on worker, change AdminId, and launch ReactivateUser while blocked
-        using IServiceScope lockScope = _factory.Services.CreateScope();
-        AppDbContext lockDb = lockScope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await using IDbContextTransaction tx = await lockDb.Database.BeginTransactionAsync();
+        // Mutate AdminId on a separate connection right after the hint-read sees ownerA and just before UPDLOCK runs
+        var interceptor = new MutateAdminBeforeLockInterceptor(_factory.Services, worker.Id, ownerB.Id);
+        var optionsBuilder = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlServer(TestConnectionString)
+            .AddInterceptors(interceptor);
 
-        await lockDb.Users
-            .Where(u => u.Id == worker.Id)
-            .ExecuteUpdateAsync(s => s.SetProperty(u => u.AdminId, ownerB.Id));
+        using IServiceScope scope = _factory.Services.CreateScope();
+        SecurityStampValidator stampValidator = scope.ServiceProvider.GetRequiredService<SecurityStampValidator>();
+        var currentUser = new StubCurrentUser(superAdmin.Id, SystemRole.SuperAdmin, adminId: null);
+        await using var db = new AppDbContext(optionsBuilder.Options, currentUser);
 
-        Task<Result> reactivateTask = Task.Run(async () =>
+        var handler = new ReactivateUserHandler(
+            db,
+            currentUser,
+            stampValidator,
+            NullLogger<ReactivateUserHandler>.Instance);
+
+        Result result = await handler.HandleAsync(
+            worker.Id,
+            new ReactivateUserRequest { TargetAdminId = ownerB.Id },
+            CancellationToken.None);
+
+        Assert.True(interceptor.DidMutate);
+        Assert.False(result.IsSuccess);
+        Assert.Equal(409, result.StatusCode);
+        Assert.Equal("User changed concurrently. Please retry.", result.Error);
+    }
+
+    private sealed class MutateAdminBeforeLockInterceptor : DbCommandInterceptor
+    {
+        private readonly IServiceProvider _services;
+        private readonly Guid _userId;
+        private readonly Guid _newAdminId;
+        private int _mutated;
+
+        public MutateAdminBeforeLockInterceptor(IServiceProvider services, Guid userId, Guid newAdminId)
         {
-            using IServiceScope scope = _factory.Services.CreateScope();
-            AppDbContext db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            SecurityStampValidator stampValidator = scope.ServiceProvider.GetRequiredService<SecurityStampValidator>();
-            var handler = new ReactivateUserHandler(
-                db,
-                new StubCurrentUser(superAdmin.Id, SystemRole.SuperAdmin, adminId: null),
-                stampValidator,
-                NullLogger<ReactivateUserHandler>.Instance);
+            _services = services;
+            _userId = userId;
+            _newAdminId = newAdminId;
+        }
 
-            // Hint-read sees ownerA if committed before lock; simulate directly by using another transaction?
-            // Instead commit after brief delay? No: we already updated inside uncommitted tx so hint-read waits or sees ownerA under READ COMMITTED.
-            return await handler.HandleAsync(worker.Id, new ReactivateUserRequest { TargetAdminId = ownerB.Id }, CancellationToken.None);
-        });
-
-        await Task.Delay(150);
-        await tx.CommitAsync();
-
-        Result result = await reactivateTask;
-        // Either sees changed AdminId under lock (409) or hint-read already saw ownerB after commit (204)
-        if (!result.IsSuccess)
+        public bool DidMutate
         {
-            Assert.Equal(409, result.StatusCode);
+            get { return Volatile.Read(ref _mutated) == 1; }
+        }
+
+        public override async ValueTask<InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
+            System.Data.Common.DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<System.Data.Common.DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("UPDLOCK, HOLDLOCK", StringComparison.OrdinalIgnoreCase) &&
+                Interlocked.CompareExchange(ref _mutated, 1, 0) == 0)
+            {
+                using IServiceScope scope = _services.CreateScope();
+                AppDbContext separateDb = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                await separateDb.Users
+                    .Where(u => u.Id == _userId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(u => u.AdminId, _newAdminId), cancellationToken);
+            }
+
+            return result;
         }
     }
 

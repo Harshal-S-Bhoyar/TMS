@@ -81,11 +81,11 @@ describe("DashboardLayout Sign Out", () => {
     );
 
     await waitFor(() => expect(screen.getByText("owner@example.com")).toBeInTheDocument());
-    expect(screen.getByRole("heading", { name: "TEAMS" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "MANAGE" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "SYSTEM" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Teams" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Manage" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "System" })).toBeInTheDocument();
     expect(await screen.findByRole("link", { name: /Platform/ })).toBeInTheDocument();
-    expect(await screen.findByText("● Live Sync")).toBeInTheDocument();
+    expect(await screen.findByText("Live Sync")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Trash/i })).toHaveAttribute("href", "/trash");
     fireEvent.click(screen.getByRole("button", { name: "Sign Out" }));
 
@@ -243,9 +243,9 @@ describe("DashboardLayout Sign Out", () => {
     );
 
     await waitFor(() => expect(screen.getByText("member@example.com")).toBeInTheDocument());
-    expect(screen.getByRole("heading", { name: "TEAMS" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "MANAGE" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "SYSTEM" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Teams" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Manage" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "System" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Filter by Admin" })).not.toBeInTheDocument();
   });
 
