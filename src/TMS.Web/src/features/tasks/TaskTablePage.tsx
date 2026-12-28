@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { tableFeatures, useTable } from "@tanstack/react-table";
 import { Navigate, useParams, useSearchParams } from "react-router-dom";
-import { Badge } from "../../components/ui/badge";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { StatusChip } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import {
   Table,
@@ -20,12 +21,33 @@ import { compareRowVersions } from "./taskCache";
 import { TaskDetailModal } from "./TaskDetailModal";
 import { TaskFiltersBar } from "./TaskFiltersBar";
 import { TaskFormModal } from "./TaskFormModal";
-import { useTeamAssignees, useTeamTasks } from "./useTeamTasks";
+import { useDeleteTask, useTeamAssignees, useTeamTasks } from "./useTeamTasks";
 
 type TaskModalMode = "closed" | "detail" | "form";
 
 const features = tableFeatures({});
 const PAGE_SIZE = 20;
+
+function keepNewerTaskSnapshot(prev: TaskDto | null, incoming: TaskDto): TaskDto | null {
+  if (!prev || prev.id !== incoming.id) {
+    return prev;
+  }
+
+  const comparison = compareRowVersions(incoming.rowVersion, prev.rowVersion);
+  if (comparison === null) {
+    console.error("Invalid rowVersion while updating task snapshot.", {
+      taskId: incoming.id,
+      teamId: incoming.teamId
+    });
+    return incoming;
+  }
+
+  if (comparison > 0) {
+    return incoming;
+  }
+
+  return prev;
+}
 
 export function TaskTablePage() {
   const { teamId } = useParams<{ teamId: string }>();
@@ -97,9 +119,12 @@ function TeamTasksView({
   const [assigneeId, setAssigneeId] = useState<string | undefined>(undefined);
   const [myTasksOnly, setMyTasksOnly] = useState(false);
   const [page, setPage] = useState(1);
-  const [statusError, setStatusError] = useState<string | null>(null);
+  const [statusError, setStatusError] = useState<{ taskId?: string; message: string } | null>(null);
   const [modalMode, setModalMode] = useState<TaskModalMode>("closed");
   const [selectedTaskSnapshot, setSelectedTaskSnapshot] = useState<TaskDto | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<TaskDto | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const deleteTask = useDeleteTask(teamId);
 
   const activeTeam = teams.find((team) => team.id === teamId) ?? null;
   const canManageTasks =
@@ -144,7 +169,13 @@ function TeamTasksView({
           setSelectedTaskSnapshot(task);
           setModalMode("form");
         },
-        onStatusError: (message) => setStatusError(message)
+        onDelete: (task) => {
+          setDeleteError(null);
+          setDeleteTarget(task);
+        },
+        onStatusError: (message, taskId) => setStatusError({ taskId, message }),
+        onStatusSuccess: (taskId) =>
+          setStatusError((prev) => (prev?.taskId === taskId ? null : prev))
       }),
     [teamId, currentUser?.id, canManageTasks]
   );
@@ -167,6 +198,7 @@ function TeamTasksView({
   const taskMissingFromList =
     selectedTaskSnapshot !== null &&
     !tasksQuery.isPending &&
+    !tasksQuery.isError &&
     selectedTaskFromRows === null;
 
   // Keep fallback snapshot synced with live row updates before a task leaves the filtered list
@@ -175,16 +207,7 @@ function TeamTasksView({
       return;
     }
 
-    setSelectedTaskSnapshot((prev) => {
-      if (!prev || prev.id !== selectedTaskFromRows.id) {
-        return prev;
-      }
-      const comparison = compareRowVersions(selectedTaskFromRows.rowVersion, prev.rowVersion);
-      if (comparison === null || comparison > 0) {
-        return selectedTaskFromRows;
-      }
-      return prev;
-    });
+    setSelectedTaskSnapshot((prev) => keepNewerTaskSnapshot(prev, selectedTaskFromRows));
   }, [selectedTaskFromRows]);
 
   const table = useTable({ features, data: rows, columns });
@@ -214,18 +237,13 @@ function TeamTasksView({
   return (
     <section className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-[Space_Grotesk] text-2xl font-medium text-[var(--md-sys-color-on-surface)]">
-            {activeTeam ? activeTeam.name : "Team tasks"}
-          </h1>
-          <p className="mt-1 text-sm text-[var(--md-sys-color-on-surface-variant)]">
-            Track work items, assignees, due dates, and status changes.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="neutral">To Do: {counts.toDo}</Badge>
-          <Badge variant="warning">In Progress: {counts.inProgress}</Badge>
-          <Badge variant="success">Done: {counts.done}</Badge>
+        <h1 className="font-display text-2xl font-medium text-[var(--md-sys-color-on-surface)]">
+          {activeTeam ? activeTeam.name : "Team tasks"}
+        </h1>
+        <div className="flex flex-wrap items-center gap-2 tabular-nums">
+          <StatusChip status="ToDo" label={`To Do: ${counts.toDo}`} />
+          <StatusChip status="InProgress" label={`In Progress: ${counts.inProgress}`} />
+          <StatusChip status="Done" label={`Done: ${counts.done}`} />
         </div>
       </div>
 
@@ -238,7 +256,7 @@ function TeamTasksView({
 
       {statusError && (
         <div role="alert" className="flex items-center justify-between gap-3 rounded-lg bg-[var(--md-sys-color-error-container)] px-4 py-3 text-sm text-[var(--md-sys-color-on-error-container)]">
-          <span>{statusError}</span>
+          <span>{statusError.message}</span>
           <Button variant="ghost" size="sm" onClick={() => setStatusError(null)}>Dismiss</Button>
         </div>
       )}
@@ -272,7 +290,15 @@ function TeamTasksView({
       />
 
       {(tasksQuery.isPending || (tasksQuery.isFetching && rows.length === 0 && totalCount > 0)) && (
-        <p className="py-6 text-sm text-[var(--md-sys-color-on-surface-variant)]">Loading tasks...</p>
+        <div className="rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] p-4">
+          <p className="sr-only">Loading tasks...</p>
+          <div className="flex flex-col gap-3" aria-hidden="true">
+            <div className="h-9 rounded bg-[var(--md-sys-color-surface-container-low)]" />
+            <div className="h-11 rounded bg-[var(--md-sys-color-surface-container)]" />
+            <div className="h-11 rounded bg-[var(--md-sys-color-surface-container)]" />
+            <div className="h-11 rounded bg-[var(--md-sys-color-surface-container)]" />
+          </div>
+        </div>
       )}
 
       {!tasksQuery.isPending && !tasksQuery.isError && rows.length === 0 && totalCount === 0 && (
@@ -345,17 +371,14 @@ function TeamTasksView({
           setSelectedTaskSnapshot(task);
           setModalMode("form");
         }}
+        onDelete={(task) => {
+          setModalMode("closed");
+          setDeleteError(null);
+          setDeleteTarget(task);
+        }}
         onStatusSuccess={(updated) => {
-          setSelectedTaskSnapshot((prev) => {
-            if (!prev || prev.id !== updated.id) {
-              return prev;
-            }
-            const comparison = compareRowVersions(updated.rowVersion, prev.rowVersion);
-            if (comparison === null || comparison > 0) {
-              return updated;
-            }
-            return prev;
-          });
+          setStatusError((prev) => (prev?.taskId === updated.id ? null : prev));
+          setSelectedTaskSnapshot((prev) => keepNewerTaskSnapshot(prev, updated));
         }}
       />
 
@@ -374,6 +397,38 @@ function TeamTasksView({
         assigneesLoaded={assignQuery.isSuccess}
         onRetryAssignees={() => void assignQuery.refetch()}
         taskMissingFromList={modalMode === "form" && taskMissingFromList}
+      />
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="Delete task"
+        description={
+          deleteTarget
+            ? `Move "${deleteTarget.title}" to Trash? An Admin can restore it later.`
+            : ""
+        }
+        confirmLabel="Delete"
+        isPending={deleteTask.isPending}
+        errorMessage={deleteError}
+        onCancel={() => {
+          setDeleteError(null);
+          setDeleteTarget(null);
+        }}
+        onConfirm={() => {
+          if (!deleteTarget) {
+            return;
+          }
+          setDeleteError(null);
+          deleteTask.mutate(deleteTarget.id, {
+            onSuccess: () => {
+              setDeleteTarget(null);
+              setSelectedTaskSnapshot(null);
+            },
+            onError: (error) => {
+              setDeleteError(error.detail ?? error.title ?? "Could not delete task.");
+            }
+          });
+        }}
       />
     </section>
   );

@@ -97,8 +97,14 @@ public sealed class AppDbContext : DbContext
                 .HasForeignKey(x => x.AdminId)
                 .OnDelete(DeleteBehavior.Restrict);
 
+            entity.HasOne(x => x.DeletedBy)
+                .WithMany()
+                .HasForeignKey(x => x.DeletedById)
+                .OnDelete(DeleteBehavior.Restrict);
+
             entity.HasIndex(x => new { x.AdminId, x.Name })
                 .IsUnique()
+                .HasFilter("[DeletedAt] IS NULL")
                 .HasDatabaseName("UX_Teams_AdminId_Name");
 
             // Fail-closed: unauthenticated callers get 0 rows
@@ -107,6 +113,11 @@ public sealed class AppDbContext : DbContext
                 x => _currentUser.IsAuthenticated &&
                      (_currentUser.Role == SystemRole.SuperAdmin ||
                       (_currentUser.AdminId != null && x.AdminId == _currentUser.AdminId)));
+
+            // Team Trash & Restore call .IgnoreQueryFilters(["SoftDelete"]) so Admin filter stays active
+            entity.HasQueryFilter(
+                SoftDeleteFilter,
+                x => x.DeletedAt == null);
         });
     }
 

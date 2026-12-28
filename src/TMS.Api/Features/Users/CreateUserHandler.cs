@@ -1,5 +1,7 @@
+using System.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using TMS.Api.Common.Auth;
 using TMS.Api.Common.Data;
 using TMS.Api.Common.Data.Entities;
@@ -60,12 +62,18 @@ public sealed class CreateUserHandler
             targetAdminId = _currentUser.AdminId.Value;
         }
 
+        // Lock target Admin row so concurrent deactivation cannot leave an orphaned active user
+        await using IDbContextTransaction transaction =
+            await _db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+
         User? targetAdmin = await _db.Users
+            .FromSqlInterpolated($"SELECT * FROM Users WITH (UPDLOCK, HOLDLOCK) WHERE Id = {targetAdminId}")
             .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Id == targetAdminId, ct);
+            .FirstOrDefaultAsync(ct);
 
         if (targetAdmin == null || !targetAdmin.IsActive || targetAdmin.Role != SystemRole.Admin)
         {
+            await transaction.RollbackAsync(ct);
             return Result<ManagedUserDto>.Fail(
                 StatusCodes.Status422UnprocessableEntity,
                 "Target Admin must be an active Admin account.");
@@ -78,6 +86,7 @@ public sealed class CreateUserHandler
 
         if (emailExists)
         {
+            await transaction.RollbackAsync(ct);
             return Result<ManagedUserDto>.Fail(
                 StatusCodes.Status409Conflict,
                 "An account with this email already exists.");
@@ -99,6 +108,7 @@ public sealed class CreateUserHandler
 
         _db.Users.Add(user);
         await _db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         _logger.LogInformation("Standard user {UserId} created under Admin {AdminId}", user.Id, targetAdminId);
 
@@ -109,6 +119,7 @@ public sealed class CreateUserHandler
             Role = user.Role,
             AdminId = targetAdminId,
             AdminEmail = targetAdmin.Email,
+            AdminIsActive = targetAdmin.IsActive,
             IsActive = user.IsActive,
             MustChangePassword = user.MustChangePassword,
             IsTeamLead = false,

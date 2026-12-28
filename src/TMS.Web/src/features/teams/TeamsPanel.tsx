@@ -13,6 +13,7 @@ export interface TeamsPanelProps {
   onSelectTeam: (teamId: string) => void;
   onRetry: () => void;
   onCreateClick: () => void;
+  onDeleteTeam?: (team: TeamDto) => void;
 }
 
 export function TeamsPanel({
@@ -23,13 +24,14 @@ export function TeamsPanel({
   selectedAdminId,
   onSelectTeam,
   onRetry,
-  onCreateClick
+  onCreateClick,
+  onDeleteTeam
 }: TeamsPanelProps) {
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] p-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-base font-medium text-[var(--md-sys-color-on-surface)]">Teams</h2>
-        <Button size="sm" onClick={onCreateClick}>
+        <Button variant="tonal" size="sm" onClick={onCreateClick}>
           Create team
         </Button>
       </div>
@@ -66,15 +68,15 @@ export function TeamsPanel({
                   type="button"
                   onClick={() => onSelectTeam(team.id)}
                   className={[
-                    "flex w-full flex-col gap-1 rounded-xl border p-3 text-left cursor-pointer",
+                    "flex min-h-11 w-full flex-col gap-1 rounded-xl p-3 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)]",
                     isSelected
-                      ? "border-[var(--md-sys-color-primary)] bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]"
-                      : "border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface)] text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-low)]"
+                      ? "bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)]"
+                      : "bg-[var(--md-sys-color-surface-container-low)] text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)]"
                   ].join(" ")}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate font-medium">{team.name}</span>
-                    <Badge variant={isSelected ? "primary" : "neutral"} className="tabular-nums">
+                    <Badge variant={isSelected ? "secondary" : "neutral"} className="tabular-nums">
                       {team.memberCount}
                     </Badge>
                   </div>
@@ -82,14 +84,27 @@ export function TeamsPanel({
                     Lead: {team.leadEmail ?? "Unassigned"}
                   </p>
                 </button>
-                <div className="mt-1 px-1">
+                <div className="mt-1 flex items-center justify-between gap-2 px-1">
                   <Link
                     to={withAdminId(`/teams/${team.id}/tasks`, selectedAdminId)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[var(--md-sys-color-primary)] hover:underline"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[var(--md-sys-color-primary)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)]"
                   >
-                    <span className="material-symbols-rounded text-sm" aria-hidden="true">task_alt</span>
+                    <span className="material-symbols-rounded text-base" aria-hidden="true">task_alt</span>
                     View tasks
                   </Link>
+                  {onDeleteTeam && (
+                    <span title={team.memberCount > 0 ? "Remove all members before deleting this team." : undefined}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={team.memberCount > 0}
+                        onClick={() => onDeleteTeam(team)}
+                        className="text-[var(--md-sys-color-error)]"
+                      >
+                        Delete
+                      </Button>
+                    </span>
+                  )}
                 </div>
               </li>
             );

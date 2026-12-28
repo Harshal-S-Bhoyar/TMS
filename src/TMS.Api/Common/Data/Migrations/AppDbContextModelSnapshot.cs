@@ -172,6 +172,12 @@ namespace TMS.Api.Common.Data.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("DeletedById")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -179,9 +185,12 @@ namespace TMS.Api.Common.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DeletedById");
+
                     b.HasIndex("AdminId", "Name")
                         .IsUnique()
-                        .HasDatabaseName("UX_Teams_AdminId_Name");
+                        .HasDatabaseName("UX_Teams_AdminId_Name")
+                        .HasFilter("[DeletedAt] IS NULL");
 
                     b.ToTable("Teams", (string)null);
                 });
@@ -336,7 +345,14 @@ namespace TMS.Api.Common.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("TMS.Api.Common.Data.Entities.User", "DeletedBy")
+                        .WithMany()
+                        .HasForeignKey("DeletedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Admin");
+
+                    b.Navigation("DeletedBy");
                 });
 
             modelBuilder.Entity("TMS.Api.Common.Data.Entities.TeamMembership", b =>

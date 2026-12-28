@@ -40,14 +40,14 @@ export function TempPasswordField({
             value={value}
             onChange={(event) => onChange(event.target.value)}
             disabled={disabled}
-            className="pr-10"
+            className="pr-12"
           />
           <button
             type="button"
             aria-label={isVisible ? "Hide password" : "Show password"}
             onClick={() => setIsVisible((prev) => !prev)}
             disabled={disabled}
-            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer disabled:opacity-50"
+            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r text-[var(--md-sys-color-on-surface-variant)] hover:bg-[var(--md-sys-color-surface-container-high)] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--md-sys-color-primary)] disabled:opacity-50"
           >
             <span className="material-symbols-rounded text-base" aria-hidden="true">
               {isVisible ? "visibility_off" : "visibility"}

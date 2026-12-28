@@ -126,3 +126,140 @@ The SPA SHALL route `/super-admin`, `/admin`, `/teams` (shared by `Admin` and `S
 #### Scenario: Credentials card clears on modal close
 - **WHEN** an Admin or Super Admin creates a user/admin or resets a password (`204`)
 - **THEN** `CredentialsCard` displays the temporary password until the modal closes, after which React state clears it
+
+### Requirement: Reactivate deactivated user or Admin
+The system SHALL expose `PATCH /api/users/{userId:guid}/reactivate` under `Policies.AdminOrSuperAdmin` accepting an optional JSON body `{ "targetAdminId": "<guid> | null" }`.
+
+#### Scenario: Admin reactivates own-silo inactive Standard user
+- **WHEN** an active `Admin` calls `PATCH /api/users/{userId}/reactivate` with no body, `{}`, `{ "targetAdminId": null }`, or `{ "targetAdminId": "00000000-0000-0000-0000-000000000000" }` for an inactive `Standard` user in their own scope
+- **THEN** the API returns `204 No Content`, sets `IsActive = true`, rotates `SecurityStamp`, evicts `IMemoryCache`, preserves `PasswordHash` and `MustChangePassword`, keeps `TeamMemberships` empty, and allows the user to sign in again with their previous password
+
+#### Scenario: Admin cross-silo or non-Standard reactivation is hidden
+- **WHEN** an `Admin` calls `PATCH /api/users/{userId}/reactivate` targeting a `Standard` user from another `Admin` silo, an `Admin`, the `SuperAdmin`, or themselves
+- **THEN** the API returns `404 Not Found` (checked before any `409` conflict guard, including concurrent `AdminId` change and `SuperAdmin` target checks)
+
+#### Scenario: Missing user or malformed GUID
+- **WHEN** a caller calls `PATCH /api/users/{userId}/reactivate` with a non-existent GUID or malformed non-GUID route parameter
+- **THEN** the API returns `404 Not Found`
+
+#### Scenario: Standard user missing owning Admin
+- **WHEN** a `SuperAdmin` calls `PATCH /api/users/{userId}/reactivate` for a `Standard` user whose `AdminId` is `null`
+- **THEN** the API returns `409 Conflict`
+
+#### Scenario: SuperAdmin reactivates inactive Admin
+- **WHEN** a `SuperAdmin` calls `PATCH /api/users/{userId}/reactivate` with no non-empty `targetAdminId` for an inactive `Admin`
+- **THEN** the API returns `204 No Content`, sets `IsActive = true`, rotates `SecurityStamp`, and evicts `IMemoryCache`
+- **AND** supplying a non-empty `targetAdminId` for an `Admin` returns `400 Bad Request`
+
+#### Scenario: SuperAdmin reactivates Standard user whose owning Admin is inactive
+- **WHEN** a `SuperAdmin` calls `PATCH /api/users/{userId}/reactivate` for an inactive `Standard` user whose owning `Admin` is inactive
+- **THEN** omitting `targetAdminId` (or passing `null`/`Guid.Empty`) returns `409 Conflict`
+- **AND** passing a missing, inactive, or non-`Admin` `targetAdminId` returns `422 Unprocessable Entity`
+- **AND** passing an active `Admin` `targetAdminId` atomically updates `user.AdminId`, sets `IsActive = true`, rotates `SecurityStamp`, evicts `IMemoryCache`, updates computed `ActiveUserCount` on the target `Admin`, and returns `204 No Content`
+
+#### Scenario: Active owning Admin accepts same targetAdminId and rejects reassignment
+- **WHEN** a caller supplies a `targetAdminId` equal to the user's active owning `Admin`
+- **THEN** the API reactivates in place and returns `204 No Content`
+- **AND** supplying a different `targetAdminId` returns `400 Bad Request`
+
+#### Scenario: Idempotency and active user guard
+- **WHEN** the target user is already active and no conflicting non-empty `targetAdminId` is supplied
+- **THEN** the API evicts `IMemoryCache` for `userId` and returns `204 No Content`
+- **AND** supplying a different `targetAdminId` for an active `Standard` user (or any non-empty `targetAdminId` for an active `Admin`) returns `400 Bad Request`
+
+#### Scenario: SuperAdmin target rejected
+- **WHEN** a `SuperAdmin` calls `PATCH /api/users/{userId}/reactivate` targeting the `SuperAdmin` account
+- **THEN** the API returns `409 Conflict`
+
+#### Scenario: Standard user caller rejected
+- **WHEN** a `TeamLead` or `Member` calls `PATCH /api/users/{userId}/reactivate`
+- **THEN** the API returns `403 Forbidden`
+
+#### Scenario: Unauthenticated caller or missing AdminId claim rejected
+- **WHEN** an unauthenticated caller or a non-`SuperAdmin` missing the `AdminId` claim calls `PATCH /api/users/{userId}/reactivate`
+- **THEN** the API returns `401 Unauthorized`
+
+#### Scenario: Concurrent AdminId change and deadlock-free locking
+- **WHEN** two concurrent `PATCH /api/users/{userId}/reactivate` calls lock overlapping `{ userId, userHint.AdminId, requestedTargetAdminId }` rows
+- **THEN** all distinct non-null IDs are locked in global ascending .NET `Guid` order (`UPDLOCK, HOLDLOCK`)
+- **AND** if `user.AdminId != userHint.AdminId` after locking (and caller passed the cross-silo `404` check), the API returns `409 Conflict`
+- **AND** concurrent cross-targeting calls complete with `204` or `409` with zero SQL Server `1205` deadlocks or `500` responses
+
+### Requirement: Expose owning Admin active status on `ManagedUserDto`
+The system SHALL include `AdminIsActive` (`bool`) on `ManagedUserDto`, populated from `u.Admin!.IsActive` in `GetUsersHandler.cs` (which filters to `SystemRole.Standard && AdminId != null`) and `targetAdmin.IsActive` in `CreateUserHandler.cs`.
+
+#### Scenario: Owning Admin active state returned on GET and POST
+- **WHEN** `GET /api/users` returns a `Standard` user under an inactive `Admin`
+- **THEN** `adminIsActive` is `false`
+- **WHEN** `POST /api/users` creates a `Standard` user under an active `Admin`
+- **THEN** `adminIsActive` is `true`
+
+### Requirement: Email uniqueness preserved
+Creating a new `Standard` user or `Admin` with the same email as an existing deactivated account SHALL continue to return `409 Conflict`.
+
+#### Scenario: Duplicate create with deactivated email fails
+- **WHEN** a caller calls `POST /api/users` or `POST /api/super-admin/admins` with an email belonging to an inactive account
+- **THEN** the API returns `409 Conflict`
+
+### Requirement: Frontend reactivation UX and cache consistency
+The frontend SHALL expose reactivation via `UsersDirectoryPanel.tsx`, `TeamManagementPage.tsx`, `ReactivateUserModal.tsx`, and `AdminManagementPage.tsx`, reusing `ConfirmDialog` (`confirmVariant="primary"`) and `useReactivateUser`.
+
+#### Scenario: Users directory and TeamManagementPage reactivation states
+- **WHEN** a `Standard` user is inactive and `user.adminIsActive` is `true`
+- **THEN** `UsersDirectoryPanel` replaces `Deactivate` with `Reactivate`, and clicking it opens `ConfirmDialog` (`confirmVariant="primary"`) in `TeamManagementPage`
+- **WHEN** a `Standard` user is inactive and `user.adminIsActive` is `false`
+- **THEN** `SuperAdmin` (`canReactivateOrphan = true`) opens `ReactivateUserModal` to select an active target `Admin`
+- **AND** an `Admin` (`canReactivateOrphan = false`) sees `Reactivate` disabled with native `title="Owner Admin is inactive"`
+
+#### Scenario: AdminManagementPage reactivation flow
+- **WHEN** an `Admin` row is inactive on `AdminManagementPage`
+- **THEN** `Deactivate` is replaced with `Reactivate`, opening `ConfirmDialog` (`confirmVariant="primary"`) calling `useReactivateUser` (`PATCH /api/users/{userId}/reactivate`) and surfacing errors inline
+
+#### Scenario: Cache invalidation on reactivate and deactivate
+- **WHEN** `useReactivateUser` completes with success or `400`/`404`/`409`/`422`
+- **THEN** it invalidates both `["users"]` and `ADMINS_QUERY_KEY`
+- **WHEN** `useDeactivateAdmin` completes with success or `404`/`409`
+- **THEN** it invalidates both `["users"]` and `ADMINS_QUERY_KEY`
+
+### Requirement: Reassign Standard User Across Admin Scopes
+The system SHALL expose `POST /api/super-admin/users/{userId}/reassign` (`SuperAdminOnly`).
+- It SHALL return `400` for missing/empty `targetAdminId` or same Admin, `404` for missing or non-`Standard` users, `409` for inactive users, and `422` for missing/inactive/non-`Admin` targets.
+- In a single `READ COMMITTED` transaction locking `Users` (`UPDLOCK, HOLDLOCK`, sorted by ID) -> `TeamMemberships` -> `Tasks`, it SHALL delete all `TeamMemberships`, unassign open non-deleted tasks (`AssigneeId == userId && AdminId == oldAdminId && Status != Done && DeletedAt == null`), preserve `Done` history and trashed tasks, update `AdminId`, rotate `SecurityStamp`, and keep `IsActive = true`.
+- Post-commit, it SHALL evict `IMemoryCache`, abort user SignalR connections, and broadcast `TaskUpdated` for tasks matched by the re-applied `ExecuteUpdateAsync` predicates and `UpdatedAt == now` re-read, under `teamLock` after verifying `t.AdminId == oldAdminId` (keeping `SoftDeleteFilter` active).
+
+#### Scenario: SuperAdmin reassigns an active Standard user to another active Admin
+- **WHEN** `SuperAdmin` calls `POST /api/super-admin/users/{userId}/reassign` with a valid active `targetAdminId` different from the user's current `AdminId`
+- **THEN** memberships are deleted, open non-deleted tasks are unassigned (`Done` and trashed preserved), `AdminId` updates, `SecurityStamp` rotates, cache is evicted, SignalR connections are aborted, and `TaskUpdated` is broadcast
+
+#### Scenario: Invalid user reassignment requests are rejected
+- **WHEN** `targetAdminId` is missing/empty/same (`400`), user is missing or non-`Standard` (`404`), user is inactive (`409`), or target is missing/inactive/non-`Admin` (`422`)
+- **THEN** the API returns the matching `application/problem+json` status code
+
+### Requirement: Soft-Delete Empty Active Teams
+The `Teams` table SHALL have `DeletedAt`, `DeletedById` (FK `Users.Id`, Restrict), a `"SoftDelete"` Named Query Filter (`DeletedAt == null`), and a filtered unique index `UX_Teams_AdminId_Name` (`WHERE [DeletedAt] IS NULL`).
+- `DELETE /api/teams/{teamId}` (`SuperAdminOnly`) SHALL return `404` if missing or already deleted, and `409` if `TeamMemberships` count > 0 or any active open (`Status != Done`, `DeletedAt == null`) task exists.
+- Soft-deleted teams SHALL be excluded from `GET /api/teams`, `teamCount`, Admin deactivation blocking, task/member endpoints (`404`), and `GET /api/teams/{teamId}/tasks/trash` (`404`). Owning Admins SHALL continue seeing their active `Standard` users via `GET /api/users`.
+- Post-commit under `teamLock`, all tracked SignalR connections (including `SuperAdmin`) SHALL be removed from `team-{teamId}` (aborting on failure), and `TaskHub.OnConnectedAsync` SHALL verify authorization under `teamLock` for all roles including `SuperAdmin`.
+
+#### Scenario: Deleting an empty team without active open tasks succeeds
+- **WHEN** `SuperAdmin` calls `DELETE /api/teams/{teamId}` on an active team with zero memberships and zero active open tasks
+- **THEN** the team is soft-deleted, excluded from normal queries and `teamCount`, and all tracked SignalR connections are removed from `team-{teamId}`
+
+#### Scenario: Deleting a team with members or open tasks returns 409
+- **WHEN** `SuperAdmin` calls `DELETE /api/teams/{teamId}` on a team with `TeamMemberships` or any active open task
+- **THEN** the API returns `409 Conflict`
+
+### Requirement: Team Trash and Restore
+- `GET /api/teams/trash` (`SuperAdminOnly`, optional `?adminId=`) SHALL use `.IgnoreQueryFilters([AppDbContext.SoftDeleteFilter])` and return `DeletedTeamDto[]` (including `AdminIsActive` and total `TaskCount`) ordered by `DeletedAt` descending.
+- `POST /api/teams/{teamId}/restore` (`SuperAdminOnly`, optional `TargetAdminId`) SHALL lock the team row (ignoring only `SoftDeleteFilter`) and lock `ownerAdmin` (`UPDLOCK, HOLDLOCK`) in deterministic ID order with any `targetAdminId`.
+- When `ownerAdmin` is active, it SHALL restore in place (`400` if a different `TargetAdminId` is supplied; `409` on active name collision).
+- When `ownerAdmin` is inactive, it SHALL require a valid active `TargetAdminId` (`409` if omitted or name collision; `422` if invalid/inactive/non-`Admin`), atomically update `Teams.AdminId` and all `Tasks.AdminId` (active + soft-deleted) with `UpdatedAt = now`, clear `AssigneeId` on all non-`Done` tasks (active + soft-deleted) with `UpdatedAt = now`, preserve `Done` history, and clear `DeletedAt`/`DeletedById`.
+- Post-commit under `teamLock`, it SHALL re-verify ownership with `SoftDeleteFilter` active and add target Admin + `SuperAdmin` live SignalR connections to `team-{teamId}`.
+
+#### Scenario: SuperAdmin restores a soft-deleted team under an active owner
+- **WHEN** `SuperAdmin` calls `POST /api/teams/{teamId}/restore` with no conflicting `TargetAdminId` and the owning `Admin` is active
+- **THEN** the team is restored in place (clearing `DeletedAt`/`DeletedById`) and live SignalR connections for the owner `Admin` and `SuperAdmin` are added to `team-{teamId}`
+
+#### Scenario: SuperAdmin restores an orphaned team to an active target Admin
+- **WHEN** `SuperAdmin` calls `POST /api/teams/{teamId}/restore` for a team whose owning `Admin` is inactive with a valid active `TargetAdminId`
+- **THEN** `Teams.AdminId` and all `Tasks.AdminId` move atomically, non-`Done` task assignees are cleared, `Done` history is preserved, and `DeletedAt`/`DeletedById` are cleared

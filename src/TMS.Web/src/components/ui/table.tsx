@@ -23,11 +23,21 @@ export function TableHeader({ className = "", ...props }: HTMLAttributes<HTMLTab
 }
 
 export function TableBody({ className = "", ...props }: HTMLAttributes<HTMLTableSectionElement>) {
-  return <tbody className={`divide-y divide-[var(--md-sys-color-outline-variant)] ${className}`} {...props} />;
+  return (
+    <tbody
+      className={`divide-y divide-[var(--md-sys-color-outline-variant)] ${className}`}
+      {...props}
+    />
+  );
 }
 
 export function TableRow({ className = "", ...props }: HTMLAttributes<HTMLTableRowElement>) {
-  return <tr className={`hover:bg-[var(--md-sys-color-surface-container-low)] ${className}`} {...props} />;
+  return (
+    <tr
+      className={`min-h-11 hover:bg-[var(--md-sys-color-surface-container-low)] ${className}`}
+      {...props}
+    />
+  );
 }
 
 export function TableHead({ className = "", ...props }: ThHTMLAttributes<HTMLTableCellElement>) {

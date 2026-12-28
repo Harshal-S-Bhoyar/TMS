@@ -17,16 +17,30 @@ public sealed class ValidAssigneePool
     {
         bool canAssignAdmin = callerRole == SystemRole.Admin || callerRole == SystemRole.SuperAdmin;
 
-        return await db.Users
+        // Hold an update lock on the assignee row inside write transactions so deactivation serializes cleanly
+        User? candidate = await db.Users
+            .FromSqlInterpolated($"SELECT * FROM Users WITH (UPDLOCK, HOLDLOCK) WHERE Id = {assigneeId}")
             .AsNoTracking()
-            .AnyAsync(
-                u => u.Id == assigneeId &&
-                     u.IsActive &&
-                     ((canAssignAdmin && u.Role == SystemRole.Admin && u.Id == teamAdminId) ||
-                      (u.Role == SystemRole.Standard &&
-                       u.AdminId == teamAdminId &&
-                       db.TeamMemberships.Any(m => m.TeamId == teamId && m.UserId == u.Id))),
-                ct);
+            .FirstOrDefaultAsync(ct);
+
+        if (candidate == null || !candidate.IsActive)
+        {
+            return false;
+        }
+
+        if (canAssignAdmin && candidate.Role == SystemRole.Admin && candidate.Id == teamAdminId)
+        {
+            return true;
+        }
+
+        if (candidate.Role != SystemRole.Standard || candidate.AdminId != teamAdminId)
+        {
+            return false;
+        }
+
+        return await db.TeamMemberships
+            .AsNoTracking()
+            .AnyAsync(m => m.TeamId == teamId && m.UserId == assigneeId, ct);
     }
 
     public async Task<List<AssigneeOptionDto>> GetAssignableUsersAsync(

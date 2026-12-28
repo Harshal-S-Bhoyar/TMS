@@ -11,6 +11,7 @@ import { apiRequest, clearCsrfTokenCache, getCsrfToken, refreshCsrfToken, type A
 import { createTaskHubConnection, type SignalRConnectionState } from "../lib/signalr";
 import type { UserDto } from "../types/api";
 import { SidebarNav } from "./SidebarNav";
+import { TmsLogoMark } from "./TmsLogoMark";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Select } from "./ui/select";
@@ -216,24 +217,25 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   }
 
   let syncBadgeVariant: "success" | "warning" | "neutral" = "neutral";
-  let syncBadgeLabel = "○ Offline";
+  let syncDotClass = "bg-[var(--status-todo-dot)]";
+  let syncBadgeLabel = "Offline";
   if (connectionState === "live") {
     syncBadgeVariant = "success";
-    syncBadgeLabel = "● Live Sync";
+    syncDotClass = "bg-[var(--status-done-dot)]";
+    syncBadgeLabel = "Live Sync";
   } else if (connectionState === "reconnecting") {
     syncBadgeVariant = "warning";
-    syncBadgeLabel = "○ Reconnecting";
+    syncDotClass = "bg-[var(--status-inprogress-dot)]";
+    syncBadgeLabel = "Reconnecting";
   }
 
   return (
     <div className="flex min-h-dvh flex-col bg-[var(--md-sys-color-surface)]">
       <header className="border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-lowest)] px-6 py-3">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <Link to={user ? safeDefaultRoute(user) : "/"} className="flex items-center gap-2">
-            <span className="material-symbols-rounded text-[var(--md-sys-color-primary)]" aria-hidden="true">
-              checklist
-            </span>
-            <span className="font-[Space_Grotesk] text-lg font-medium text-[var(--md-sys-color-on-surface)]">
+          <Link to={user ? safeDefaultRoute(user) : "/"} className="flex min-h-11 items-center gap-2.5 rounded-lg px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)]">
+            <TmsLogoMark size="sm" />
+            <span className="font-display text-lg font-semibold text-[var(--md-sys-color-on-surface)]">
               TMS
             </span>
           </Link>
@@ -269,9 +271,13 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             )}
             {user && (
               <div className="hidden items-center gap-3 sm:flex">
-                <Badge variant={syncBadgeVariant}>{syncBadgeLabel}</Badge>
+                <Badge variant={syncBadgeVariant}>
+                  {/* unslop-anything-ignore status-dot */}
+                  <span className={`size-2 shrink-0 rounded-full ${syncDotClass}`} aria-hidden="true" />
+                  {syncBadgeLabel}
+                </Badge>
                 <span className="text-sm text-[var(--md-sys-color-on-surface)]">{user.email}</span>
-                <Badge variant="primary">{getRoleLabel(user)}</Badge>
+                <Badge variant="secondary">{getRoleLabel(user)}</Badge>
               </div>
             )}
             <Button variant="outline" size="sm" disabled={isSigningOut} onClick={() => void handleSignOut()}>

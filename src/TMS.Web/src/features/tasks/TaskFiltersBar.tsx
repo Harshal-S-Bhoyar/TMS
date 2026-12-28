@@ -78,15 +78,22 @@ export function TaskFiltersBar({
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-3">
+    <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="min-w-52 flex-1">
+        <div className="relative min-w-52 flex-1">
+          <span
+            className="material-symbols-rounded pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--md-sys-color-on-surface-variant)]"
+            aria-hidden="true"
+          >
+            search
+          </span>
           <Input
             aria-label="Search tasks"
             placeholder="Search task titles..."
             maxLength={200}
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}
+            className="rounded-full border-transparent bg-[var(--md-sys-color-surface-container-high)] pl-10"
           />
         </div>
 
@@ -124,7 +131,7 @@ export function TaskFiltersBar({
 
         {showMyTasks && (
           <Button
-            variant={myTasksOnly ? "primary" : "outline"}
+            variant={myTasksOnly ? "tonal" : "outline"}
             size="sm"
             aria-pressed={myTasksOnly}
             onClick={onToggleMyTasks}
@@ -139,7 +146,8 @@ export function TaskFiltersBar({
 
         {canManageTasks && (
           <Button size="sm" onClick={onNewTask}>
-            + New Task
+            <span className="material-symbols-rounded text-base" aria-hidden="true">add</span>
+            New Task
           </Button>
         )}
       </div>

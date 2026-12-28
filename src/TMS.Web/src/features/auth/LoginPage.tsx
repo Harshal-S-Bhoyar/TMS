@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import loginBanner from "../../../asset/login_banner.webp";
+import { TmsLogoMark } from "../../components/TmsLogoMark";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { apiRequest, clearCsrfTokenCache, refreshCsrfToken, type ApiError } from "../../lib/apiClient";
@@ -110,15 +111,7 @@ export function LoginPage() {
       <section className="flex flex-col items-center justify-center px-4 py-8 sm:px-8">
         <div className="w-full max-w-sm">
           <div className="mb-10 flex items-center justify-center gap-3">
-            <div aria-hidden="true" className="flex size-9 flex-col justify-center gap-1 rounded-lg bg-[var(--md-sys-color-primary)] px-2">
-              <span className="h-1 w-full rounded-full bg-[var(--md-sys-color-on-primary)]" />
-              <span className="h-1 w-full rounded-full bg-[var(--md-sys-color-on-primary)]/30">
-                <span className="block h-full w-2/3 rounded-full bg-[var(--md-sys-color-on-primary)]" />
-              </span>
-              <span className="h-1 w-full rounded-full bg-[var(--md-sys-color-on-primary)]/30">
-                <span className="block h-full w-1/3 rounded-full bg-[var(--md-sys-color-on-primary)]" />
-              </span>
-            </div>
+            <TmsLogoMark size="md" />
             <span className="font-display text-2xl font-semibold text-[var(--md-sys-color-on-surface)]">TMS</span>
           </div>
 

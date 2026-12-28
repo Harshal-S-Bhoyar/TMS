@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
+import { Button } from "../../components/ui/button";
 import type { UserDto } from "../../types/api";
 import { useCurrentUser } from "./useCurrentUser";
 
@@ -36,7 +37,7 @@ function isRoleAllowedForPath(user: UserDto, pathname: string): boolean {
     return user.role === "Admin";
   }
 
-  if (pathname === "/teams") {
+  if (pathname === "/teams" || pathname === "/trash") {
     return user.role === "Admin" || user.role === "SuperAdmin";
   }
 
@@ -71,6 +72,7 @@ export function AuthGuard({ children }: AuthGuardProps) {
     pathname === "/super-admin" ||
     pathname === "/admin" ||
     pathname === "/teams" ||
+    pathname === "/trash" ||
     TEAM_TASKS_ROUTE_PATTERN.test(pathname) ||
     pathname === "/team-lead" ||
     pathname === "/member";
@@ -98,15 +100,11 @@ export function AuthGuard({ children }: AuthGuardProps) {
         <section className="w-full max-w-md rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-6">
           <h1 className="mb-2 text-lg font-medium text-[var(--md-sys-color-on-surface)]">Unable to verify session</h1>
           <p className="mb-4 text-sm text-[var(--md-sys-color-on-surface-variant)]">
-            Something went wrong while checking your account.
+            Could not verify your session with the server. Check your connection and retry.
           </p>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="rounded-full bg-[var(--md-sys-color-primary)] px-5 py-2 text-sm font-medium text-[var(--md-sys-color-on-primary)] cursor-pointer"
-          >
+          <Button onClick={() => void refetch()}>
             Retry
-          </button>
+          </Button>
         </section>
       </main>
     );

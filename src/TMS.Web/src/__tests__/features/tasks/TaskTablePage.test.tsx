@@ -118,8 +118,9 @@ describe("TaskTablePage", () => {
     expect(screen.getByText("In Progress: 1")).toBeInTheDocument();
     expect(screen.getByText("Done: 3")).toBeInTheDocument();
     expect(screen.getByText(/lead@example\.com changed To Do → In Progress at/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "+ New Task" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New Task" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Status for Verify billing" })).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: "My Tasks" }));
@@ -228,7 +229,7 @@ describe("TaskTablePage", () => {
     );
 
     await waitFor(() => expect(screen.getByText("Verify billing")).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "+ New Task" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New Task" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("combobox", { name: "Filter by assignee" }));
@@ -569,7 +570,7 @@ describe("TaskTablePage", () => {
       "/teams/t1/tasks"
     );
 
-    await waitFor(() => expect(screen.getByRole("button", { name: "+ New Task" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "New Task" })).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "My Tasks" })).not.toBeInTheDocument();
   });
 
@@ -618,7 +619,7 @@ describe("TaskTablePage", () => {
       "/teams/t1/tasks"
     );
     await waitFor(() => expect(assigneeCalls).toEqual(["true"]));
-    fireEvent.click(screen.getByRole("button", { name: "+ New Task" }));
+    fireEvent.click(screen.getByRole("button", { name: "New Task" }));
     await screen.findByRole("dialog");
     await waitFor(() => expect(assigneeCalls).toEqual(["true", null]));
   });
@@ -718,7 +719,7 @@ describe("TaskTablePage", () => {
       "/teams/t1/tasks"
     );
     await waitFor(() => expect(assigneeCalls).toEqual([null]));
-    fireEvent.click(screen.getByRole("button", { name: "+ New Task" }));
+    fireEvent.click(screen.getByRole("button", { name: "New Task" }));
     await screen.findByRole("dialog");
     expect(assigneeCalls).toEqual([null]);
 
@@ -739,7 +740,7 @@ describe("TaskTablePage", () => {
       "/teams/t1/tasks"
     );
     await waitFor(() => expect(assigneeCalls).toEqual([null]));
-    fireEvent.click(screen.getByRole("button", { name: "+ New Task" }));
+    fireEvent.click(screen.getByRole("button", { name: "New Task" }));
     await screen.findByRole("dialog");
     expect(assigneeCalls).toEqual([null]);
   });
@@ -956,5 +957,218 @@ describe("TaskTablePage", () => {
     expect(within(dialog).getByText("Full task details text")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Edit Task" }));
     expect(await screen.findByRole("button", { name: "Save changes" })).toBeInTheDocument();
+  });
+
+  it("disables Delete on Done tasks and confirms soft-delete via ConfirmDialog", async () => {
+    let deleted = false;
+    server.use(
+      http.get(`${API_URL}/api/auth/antiforgery`, () => HttpResponse.json({ token: "csrf-1" })),
+      http.get(`${API_URL}/api/teams`, () =>
+        HttpResponse.json([
+          {
+            id: "t1",
+            name: "Core Team",
+            adminId: "a1",
+            adminEmail: "admin@example.com",
+            leadUserId: "lead-1",
+            leadEmail: "lead@example.com",
+            memberCount: 2,
+            createdAt: "2026-01-01T00:00:00Z"
+          }
+        ])
+      ),
+      http.get(`${API_URL}/api/teams/t1/assignees`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/api/teams/t1/tasks`, () =>
+        HttpResponse.json({
+          items: [
+            ...(deleted
+              ? []
+              : [
+                  {
+                    id: "task-open",
+                    teamId: "t1",
+                    title: "Open Task",
+                    description: null,
+                    status: "ToDo",
+                    priority: "Medium",
+                    assigneeId: null,
+                    assigneeEmail: null,
+                    createdById: "a1",
+                    createdByEmail: "admin@example.com",
+                    dueDate: null,
+                    createdAt: "2026-01-01T00:00:00Z",
+                    updatedAt: "2026-01-02T00:00:00Z",
+                    lastStatusChangedById: null,
+                    lastStatusChangedByEmail: null,
+                    lastStatusChangedFrom: null,
+                    lastStatusChangedAt: null,
+                    rowVersion: "AQAAAAAAAAA="
+                  }
+                ]),
+            {
+              id: "task-done",
+              teamId: "t1",
+              title: "Finished Task",
+              description: null,
+              status: "Done",
+              priority: "Low",
+              assigneeId: null,
+              assigneeEmail: null,
+              createdById: "a1",
+              createdByEmail: "admin@example.com",
+              dueDate: null,
+              createdAt: "2026-01-01T00:00:00Z",
+              updatedAt: "2026-01-02T00:00:00Z",
+              lastStatusChangedById: null,
+              lastStatusChangedByEmail: null,
+              lastStatusChangedFrom: null,
+              lastStatusChangedAt: null,
+              rowVersion: "AgAAAAAAAAA="
+            }
+          ],
+          totalCount: deleted ? 1 : 2,
+          page: 1,
+          pageSize: 20,
+          statusCounts: { toDo: deleted ? 0 : 1, inProgress: 0, done: 1 }
+        })
+      ),
+      http.delete(`${API_URL}/api/teams/t1/tasks/task-open`, () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+
+    renderPage(
+      {
+        id: "a1",
+        email: "admin@example.com",
+        role: "Admin",
+        adminId: "a1",
+        mustChangePassword: false,
+        isTeamLead: false,
+        defaultRoute: "/admin"
+      },
+      "/teams/t1/tasks"
+    );
+
+    await waitFor(() => expect(screen.getByText("Open Task")).toBeInTheDocument());
+    const deleteButtons = screen.getAllByRole("button", { name: "Delete" });
+    expect(deleteButtons[0]).not.toBeDisabled();
+    expect(deleteButtons[1]).toBeDisabled();
+    expect(deleteButtons[1].parentElement).toHaveAttribute(
+      "title",
+      "Completed tasks cannot be deleted."
+    );
+
+    fireEvent.click(deleteButtons[0]);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Move "Open Task" to Trash/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(screen.queryByText("Open Task")).not.toBeInTheDocument());
+  });
+
+  it("shows DELETE error inline inside ConfirmDialog, clears on Cancel, and supports delete from TaskDetailModal", async () => {
+    let failDelete = true;
+    server.use(
+      http.get(`${API_URL}/api/auth/antiforgery`, () => HttpResponse.json({ token: "csrf-1" })),
+      http.get(`${API_URL}/api/teams`, () =>
+        HttpResponse.json([
+          {
+            id: "t1",
+            name: "Core Team",
+            adminId: "a1",
+            adminEmail: "admin@example.com",
+            leadUserId: "lead-1",
+            leadEmail: "lead@example.com",
+            memberCount: 2,
+            createdAt: "2026-01-01T00:00:00Z"
+          }
+        ])
+      ),
+      http.get(`${API_URL}/api/teams/t1/assignees`, () => HttpResponse.json([])),
+      http.get(`${API_URL}/api/teams/t1/tasks`, () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "task-open",
+              teamId: "t1",
+              title: "Open Task",
+              description: "Details text",
+              status: "ToDo",
+              priority: "Medium",
+              assigneeId: null,
+              assigneeEmail: null,
+              createdById: "a1",
+              createdByEmail: "admin@example.com",
+              dueDate: null,
+              createdAt: "2026-01-01T00:00:00Z",
+              updatedAt: "2026-01-02T00:00:00Z",
+              lastStatusChangedById: null,
+              lastStatusChangedByEmail: null,
+              lastStatusChangedFrom: null,
+              lastStatusChangedAt: null,
+              rowVersion: "AQAAAAAAAAA="
+            }
+          ],
+          totalCount: 1,
+          page: 1,
+          pageSize: 20,
+          statusCounts: { toDo: 1, inProgress: 0, done: 0 }
+        })
+      ),
+      http.delete(`${API_URL}/api/teams/t1/tasks/task-open`, () => {
+        if (failDelete) {
+          return HttpResponse.json(
+            { status: 409, title: "Completed tasks cannot be deleted." },
+            { status: 409 }
+          );
+        }
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+
+    renderPage(
+      {
+        id: "a1",
+        email: "admin@example.com",
+        role: "Admin",
+        adminId: "a1",
+        mustChangePassword: false,
+        isTeamLead: false,
+        defaultRoute: "/admin"
+      },
+      "/teams/t1/tasks"
+    );
+
+    await waitFor(() => expect(screen.getByText("Open Task")).toBeInTheDocument());
+
+    // Open TaskDetailModal and trigger Delete Task -> closes detail modal and opens ConfirmDialog
+    fireEvent.click(screen.getByRole("button", { name: "Open Task" }));
+    const detailDialog = await screen.findByRole("dialog");
+    fireEvent.click(within(detailDialog).getByRole("button", { name: "Delete Task" }));
+
+    const confirmDialog = await screen.findByRole("dialog");
+    expect(within(confirmDialog).getByText(/Move "Open Task" to Trash/)).toBeInTheDocument();
+
+    // Error keeps ConfirmDialog open with inline role=alert
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(within(confirmDialog).getByRole("alert")).toHaveTextContent(
+        "Completed tasks cannot be deleted."
+      )
+    );
+
+    // Cancel clears error and closes ConfirmDialog
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    // Reopen ConfirmDialog -> error is cleared and retry succeeds
+    failDelete = false;
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const retryDialog = await screen.findByRole("dialog");
+    expect(within(retryDialog).queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(within(retryDialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 });

@@ -1,4 +1,6 @@
 import type { FormEvent } from "react";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
 
 interface ForgotEmailStepProps {
   email: string;
@@ -15,25 +17,20 @@ export function ForgotEmailStep({
 }: ForgotEmailStepProps) {
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
-      <label className="flex flex-col gap-1 text-sm font-medium text-[var(--md-sys-color-on-surface)]">
+      <label className="flex flex-col gap-1.5 text-sm font-medium text-[var(--md-sys-color-on-surface)]">
         Email
-        <input
+        <Input
           type="email"
           name="email"
           autoComplete="email"
           value={email}
           onChange={(event) => onEmailChange(event.target.value)}
           disabled={isSubmitting}
-          className="rounded-lg border border-[var(--md-sys-color-outline)] bg-[var(--md-sys-color-surface-container-lowest)] px-3 py-2 text-sm text-[var(--md-sys-color-on-surface)] focus:border-[var(--md-sys-color-primary)] focus:outline-none"
         />
       </label>
-      <button
-        type="submit"
-        disabled={isSubmitting}
-        className="mt-2 rounded-full bg-[var(--md-sys-color-primary)] px-5 py-2.5 text-sm font-medium text-[var(--md-sys-color-on-primary)] disabled:opacity-60"
-      >
+      <Button type="submit" disabled={isSubmitting} className="mt-2 w-full">
         {isSubmitting ? "Sending..." : "Send code"}
-      </button>
+      </Button>
     </form>
   );
 }
@@ -59,9 +56,9 @@ export function ForgotOtpStep({
 }: ForgotOtpStepProps) {
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
-      <label className="flex flex-col gap-1 text-sm font-medium text-[var(--md-sys-color-on-surface)]">
+      <label className="flex flex-col gap-1.5 text-sm font-medium text-[var(--md-sys-color-on-surface)]">
         6-digit verification code
-        <input
+        <Input
           type="text"
           name="otp"
           inputMode="numeric"
@@ -70,38 +67,35 @@ export function ForgotOtpStep({
           value={otp}
           onChange={(event) => onOtpChange(event.target.value)}
           disabled={isSubmitting}
-          className="rounded-lg border border-[var(--md-sys-color-outline)] bg-[var(--md-sys-color-surface-container-lowest)] px-3 py-2 text-sm tabular-nums text-[var(--md-sys-color-on-surface)] focus:border-[var(--md-sys-color-primary)] focus:outline-none"
+          className="tabular-nums"
         />
       </label>
-      <button
-        type="submit"
-        disabled={isSubmitting}
-        className="rounded-full bg-[var(--md-sys-color-primary)] px-5 py-2.5 text-sm font-medium text-[var(--md-sys-color-on-primary)] disabled:opacity-60"
-      >
+      <Button type="submit" disabled={isSubmitting} className="w-full">
         {isSubmitting ? "Verifying..." : "Verify code"}
-      </button>
+      </Button>
       <div className="flex flex-col items-center gap-1">
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={onResend}
           disabled={cooldown > 0 || isSubmitting}
-          className="text-sm font-medium text-[var(--md-sys-color-primary)] disabled:opacity-50"
+          className="text-[var(--md-sys-color-primary)]"
         >
           Resend code
-        </button>
+        </Button>
         {cooldown > 0 && (
           <p className="text-xs tabular-nums text-[var(--md-sys-color-on-surface-variant)]">
             You can request a new code in {cooldown}s.
           </p>
         )}
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={onChangeEmail}
           disabled={isSubmitting}
-          className="text-sm font-medium text-[var(--md-sys-color-on-surface-variant)] hover:underline disabled:opacity-50"
         >
           Change email
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -130,45 +124,40 @@ export function ForgotResetStep({
 }: ForgotResetStepProps) {
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
-      <label className="flex flex-col gap-1 text-sm font-medium text-[var(--md-sys-color-on-surface)]">
+      <label className="flex flex-col gap-1.5 text-sm font-medium text-[var(--md-sys-color-on-surface)]">
         New password
-        <input
+        <Input
           type="password"
           name="newPassword"
           autoComplete="new-password"
           value={newPassword}
           onChange={(event) => onNewPasswordChange(event.target.value)}
           disabled={isSubmitting}
-          className="rounded-lg border border-[var(--md-sys-color-outline)] bg-[var(--md-sys-color-surface-container-lowest)] px-3 py-2 text-sm text-[var(--md-sys-color-on-surface)] focus:border-[var(--md-sys-color-primary)] focus:outline-none"
         />
       </label>
-      <label className="flex flex-col gap-1 text-sm font-medium text-[var(--md-sys-color-on-surface)]">
+      <label className="flex flex-col gap-1.5 text-sm font-medium text-[var(--md-sys-color-on-surface)]">
         Confirm new password
-        <input
+        <Input
           type="password"
           name="confirmPassword"
           autoComplete="new-password"
           value={confirmPassword}
           onChange={(event) => onConfirmPasswordChange(event.target.value)}
           disabled={isSubmitting}
-          className="rounded-lg border border-[var(--md-sys-color-outline)] bg-[var(--md-sys-color-surface-container-lowest)] px-3 py-2 text-sm text-[var(--md-sys-color-on-surface)] focus:border-[var(--md-sys-color-primary)] focus:outline-none"
         />
       </label>
-      <button
-        type="submit"
-        disabled={isSubmitting}
-        className="rounded-full bg-[var(--md-sys-color-primary)] px-5 py-2.5 text-sm font-medium text-[var(--md-sys-color-on-primary)] disabled:opacity-60"
-      >
+      <Button type="submit" disabled={isSubmitting} className="w-full">
         {isSubmitting ? "Resetting..." : "Reset password"}
-      </button>
+      </Button>
       {isTokenExpired && (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={onRestart}
-          className="text-sm font-medium text-[var(--md-sys-color-primary)] hover:underline"
+          className="text-[var(--md-sys-color-primary)]"
         >
           Request a new code
-        </button>
+        </Button>
       )}
     </form>
   );

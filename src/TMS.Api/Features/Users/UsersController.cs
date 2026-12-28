@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using TMS.Api.Common.Auth;
 using TMS.Api.Common.Errors;
 using TMS.Api.DTOs.Users;
@@ -36,6 +37,27 @@ public sealed class UsersController : ApiControllerBase
         Guid userId,
         [FromBody] AdminResetPasswordRequest request,
         [FromServices] AdminResetPasswordHandler handler,
+        CancellationToken ct)
+    {
+        Result result = await handler.HandleAsync(userId, request, ct);
+        return ToActionResult(result, StatusCodes.Status204NoContent);
+    }
+
+    [HttpPatch("{userId}/deactivate")]
+    public async Task<IActionResult> DeactivateUser(
+        Guid userId,
+        [FromServices] DeactivateUserHandler handler,
+        CancellationToken ct)
+    {
+        Result result = await handler.HandleAsync(userId, ct);
+        return ToActionResult(result, StatusCodes.Status204NoContent);
+    }
+
+    [HttpPatch("{userId:guid}/reactivate")]
+    public async Task<IActionResult> ReactivateUser(
+        Guid userId,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ReactivateUserRequest? request,
+        [FromServices] ReactivateUserHandler handler,
         CancellationToken ct)
     {
         Result result = await handler.HandleAsync(userId, request, ct);

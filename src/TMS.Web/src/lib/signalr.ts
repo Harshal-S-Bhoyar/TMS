@@ -44,6 +44,7 @@ export function createTaskHubConnection({
     }
 
     void queryClient.invalidateQueries({ queryKey: ["team-tasks", task.teamId] });
+    void queryClient.invalidateQueries({ queryKey: ["task-trash", task.teamId] });
   });
 
   connection.on("TaskUpdated", (task: TaskDto) => {
@@ -114,6 +115,7 @@ export function createTaskHubConnection({
     }
 
     void queryClient.invalidateQueries({ queryKey: ["team-tasks", payload.teamId] });
+    void queryClient.invalidateQueries({ queryKey: ["task-trash", payload.teamId] });
   });
 
   connection.onreconnecting((error) => {
@@ -133,6 +135,7 @@ export function createTaskHubConnection({
     onStateChange("live");
     void queryClient.invalidateQueries({ queryKey: ["teams"] });
     void queryClient.invalidateQueries({ queryKey: ["team-tasks"] });
+    void queryClient.invalidateQueries({ queryKey: ["task-trash"] });
     void queryClient.invalidateQueries({ queryKey: ["team-assignees"] });
     void queryClient.invalidateQueries({ queryKey: CURRENT_USER_QUERY_KEY });
   });

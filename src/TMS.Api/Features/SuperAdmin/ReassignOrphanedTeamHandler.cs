@@ -76,9 +76,11 @@ public sealed class ReassignOrphanedTeamHandler
                 "Team already belongs to this Admin.");
         }
 
+        // Hold an update lock on target Admin so concurrent deactivation serializes with reassignment
         User? targetAdmin = await _db.Users
+            .FromSqlInterpolated($"SELECT * FROM Users WITH (UPDLOCK, HOLDLOCK) WHERE Id = {targetAdminId}")
             .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Id == targetAdminId, ct);
+            .FirstOrDefaultAsync(ct);
 
         if (targetAdmin == null || !targetAdmin.IsActive || targetAdmin.Role != SystemRole.Admin)
         {

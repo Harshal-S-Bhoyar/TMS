@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { TmsLogoMark } from "../../components/TmsLogoMark";
 import { ForgotEmailStep, ForgotOtpStep, ForgotResetStep } from "./ForgotPasswordSteps";
 import { useForgotPassword } from "./useForgotPassword";
 
@@ -9,7 +10,7 @@ export function ForgotPasswordPage() {
     <main className="flex min-h-dvh items-center justify-center bg-[var(--md-sys-color-surface)] p-6">
       <section className="w-full max-w-md rounded-xl border border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-8">
         <div className="mb-6 flex items-center gap-3">
-          <span className="material-symbols-rounded text-[var(--md-sys-color-primary)]">mail_lock</span>
+          <TmsLogoMark size="md" />
           <div>
             <h1 className="text-2xl font-medium text-balance text-[var(--md-sys-color-on-surface)]">
               Reset password

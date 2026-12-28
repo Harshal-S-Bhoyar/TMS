@@ -4,6 +4,7 @@ import { applyStatusDelta, patchTaskInPagedData } from "./taskCache";
 import type {
   AssigneeOptionDto,
   CreateTaskRequest,
+  DeletedTaskDto,
   PagedTasksDto,
   TaskDto,
   TaskPriority,
@@ -312,6 +313,67 @@ export function useUpdateTaskStatus(teamId?: string) {
         await queryClient.invalidateQueries({ queryKey: ["team-tasks", teamId] });
       }
       await invalidateOnMutationError(queryClient, teamId, error);
+    }
+  });
+}
+
+export function useDeleteTask(teamId?: string) {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, string>({
+    mutationFn: (taskId) => {
+      if (!teamId) {
+        return Promise.reject(missingTeamIdError());
+      }
+      const path = `/api/teams/${encodeURIComponent(teamId)}/tasks/${encodeURIComponent(taskId)}`;
+      return apiRequest<void>(path, { method: "DELETE" });
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["team-tasks", teamId ?? ""] }),
+        queryClient.invalidateQueries({ queryKey: ["task-trash", teamId ?? ""] })
+      ]);
+    },
+    onError: async (error) => {
+      if (error.status === 404 && teamId) {
+        await queryClient.invalidateQueries({ queryKey: ["task-trash", teamId] });
+      }
+      await invalidateOnMutationError(queryClient, teamId, error);
+    }
+  });
+}
+
+export function useTaskTrash(teamId?: string, enabled = true) {
+  const encodedTeamId = teamId ? encodeURIComponent(teamId) : "";
+  return useQuery<DeletedTaskDto[], ApiError>({
+    queryKey: ["task-trash", teamId ?? ""],
+    queryFn: () => apiRequest<DeletedTaskDto[]>(`/api/teams/${encodedTeamId}/tasks/trash`),
+    enabled: Boolean(teamId) && enabled
+  });
+}
+
+export interface RestoreTaskVariables {
+  teamId: string;
+  taskId: string;
+}
+
+export function useRestoreTask() {
+  const queryClient = useQueryClient();
+  return useMutation<TaskDto, ApiError, RestoreTaskVariables>({
+    mutationFn: ({ teamId, taskId }) => {
+      const path = `/api/teams/${encodeURIComponent(teamId)}/tasks/${encodeURIComponent(taskId)}/restore`;
+      return apiRequest<TaskDto>(path, { method: "POST" });
+    },
+    onSuccess: async (_data, variables) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["task-trash", variables.teamId] }),
+        queryClient.invalidateQueries({ queryKey: ["team-tasks", variables.teamId] })
+      ]);
+    },
+    onError: async (error, variables) => {
+      if (error.status === 403 || error.status === 404) {
+        await queryClient.invalidateQueries({ queryKey: ["task-trash", variables.teamId] });
+      }
+      await invalidateOnMutationError(queryClient, variables.teamId, error);
     }
   });
 }

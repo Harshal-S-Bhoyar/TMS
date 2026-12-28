@@ -75,12 +75,19 @@ builder.Services.AddScoped<VerifyResetOtpHandler>();
 builder.Services.AddScoped<ResetPasswordHandler>();
 builder.Services.AddScoped<GetAdminsHandler>();
 builder.Services.AddScoped<CreateAdminHandler>();
+builder.Services.AddScoped<DeactivateAdminHandler>();
 builder.Services.AddScoped<ReassignOrphanedTeamHandler>();
+builder.Services.AddScoped<ReassignUserHandler>();
 builder.Services.AddScoped<GetUsersHandler>();
 builder.Services.AddScoped<CreateUserHandler>();
 builder.Services.AddScoped<AdminResetPasswordHandler>();
+builder.Services.AddScoped<DeactivateUserHandler>();
+builder.Services.AddScoped<ReactivateUserHandler>();
 builder.Services.AddScoped<GetTeamsHandler>();
 builder.Services.AddScoped<CreateTeamHandler>();
+builder.Services.AddScoped<DeleteTeamHandler>();
+builder.Services.AddScoped<GetTeamTrashHandler>();
+builder.Services.AddScoped<RestoreTeamHandler>();
 builder.Services.AddScoped<GetTeamMembersHandler>();
 builder.Services.AddScoped<UpsertTeamMemberHandler>();
 builder.Services.AddScoped<TeamAccessHelper>();
@@ -90,6 +97,9 @@ builder.Services.AddScoped<GetTeamTasksHandler>();
 builder.Services.AddScoped<CreateTaskHandler>();
 builder.Services.AddScoped<UpdateTaskHandler>();
 builder.Services.AddScoped<UpdateTaskStatusHandler>();
+builder.Services.AddScoped<DeleteTaskHandler>();
+builder.Services.AddScoped<GetTaskTrashHandler>();
+builder.Services.AddScoped<RestoreTaskHandler>();
 builder.Services.AddScoped<RemoveTeamMemberHandler>();
 
 builder.Services.AddHttpContextAccessor();
@@ -302,7 +312,24 @@ app.Use(async (context, next) =>
         return;
     }
 
-    if (HttpMethods.IsPost(context.Request.Method))
+    string? originHeader = context.Request.Headers.Origin.ToString();
+    if (!string.IsNullOrEmpty(originHeader))
+    {
+        string normalizedOrigin = originHeader.TrimEnd('/');
+        string normalizedAllowed = allowedOrigin.TrimEnd('/');
+        if (!string.Equals(normalizedOrigin, normalizedAllowed, StringComparison.OrdinalIgnoreCase))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(new Microsoft.AspNetCore.Mvc.ProblemDetails
+            {
+                Status = StatusCodes.Status403Forbidden,
+                Title = "Origin not allowed."
+            });
+            return;
+        }
+    }
+
+    if (HttpMethods.IsPost(context.Request.Method) || HttpMethods.IsDelete(context.Request.Method))
     {
         Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery =
             context.RequestServices.GetRequiredService<Microsoft.AspNetCore.Antiforgery.IAntiforgery>();

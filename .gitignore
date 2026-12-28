@@ -33,3 +33,7 @@ graphify-out/
 .opencode.json
 .windsurfrules
 skills/
+.jetro
+.cursor
+.reticle-setup-crash.log
+.vs

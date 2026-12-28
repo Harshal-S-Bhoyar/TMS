@@ -9,6 +9,7 @@ import { LoginPage } from "./features/auth/LoginPage";
 import { CURRENT_USER_QUERY_KEY } from "./features/auth/useCurrentUser";
 import { AdminManagementPage } from "./features/super-admin/AdminManagementPage";
 import { TaskTablePage } from "./features/tasks/TaskTablePage";
+import { TrashPage } from "./features/tasks/TrashPage";
 import { TeamManagementPage } from "./features/teams/TeamManagementPage";
 import {
   resetApiHandlers,
@@ -90,6 +91,16 @@ export function App() {
             <AuthGuard>
               <DashboardLayout>
                 <TeamManagementPage />
+              </DashboardLayout>
+            </AuthGuard>
+          }
+        />
+        <Route
+          path="/trash"
+          element={
+            <AuthGuard>
+              <DashboardLayout>
+                <TrashPage />
               </DashboardLayout>
             </AuthGuard>
           }

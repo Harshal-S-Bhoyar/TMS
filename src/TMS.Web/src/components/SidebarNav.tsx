@@ -12,6 +12,15 @@ export interface SidebarNavProps {
   selectedAdminId?: string;
 }
 
+function navLinkClass(isActive: boolean): string {
+  // Brand kit: sidebar rows use 12dp radius (rounded-xl), 44dp height, and secondary-container active fill
+  if (isActive) {
+    return "flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium bg-[var(--md-sys-color-secondary-container)] text-[var(--md-sys-color-on-secondary-container)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)]";
+  }
+
+  return "flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)]";
+}
+
 export function SidebarNav({
   user,
   teams,
@@ -23,14 +32,14 @@ export function SidebarNav({
   const location = useLocation();
   const isSuperAdmin = user?.role === "SuperAdmin";
   const isAdminOrSuperAdmin = isSuperAdmin || user?.role === "Admin";
+  const scopedAdminId = isSuperAdmin ? selectedAdminId : undefined;
 
-  const manageTarget = withAdminId(
-    isSuperAdmin ? "/teams" : "/admin",
-    isSuperAdmin ? selectedAdminId : undefined
-  );
+  const manageTarget = withAdminId(isSuperAdmin ? "/teams" : "/admin", scopedAdminId);
   const isManageActive =
     location.pathname === "/teams" ||
     (user?.role === "Admin" && location.pathname === "/admin");
+  const isTrashActive = location.pathname === "/trash";
+  const trashTarget = withAdminId("/trash", scopedAdminId);
   const isAdminsActive = location.pathname === "/super-admin";
 
   return (
@@ -39,8 +48,8 @@ export function SidebarNav({
       className="flex w-full shrink-0 flex-col gap-5 border-b border-[var(--md-sys-color-outline-variant)] bg-[var(--md-sys-color-surface-container-low)] p-4 md:w-64 md:border-b-0 md:border-r"
     >
       <section aria-label="Teams">
-        <h2 className="mb-2 px-3 text-xs font-medium uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-          TEAMS
+        <h2 className="mb-2 px-3 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+          Teams
         </h2>
         {teamsLoading && (
           <p className="px-3 text-xs text-[var(--md-sys-color-on-surface-variant)]">
@@ -69,17 +78,11 @@ export function SidebarNav({
           <ul className="flex flex-col gap-1">
             {teams.map((team) => {
               const teamPath = `/teams/${team.id}/tasks`;
-              const isActive = location.pathname === teamPath;
               return (
                 <li key={team.id}>
                   <Link
-                    to={withAdminId(teamPath, isSuperAdmin ? selectedAdminId : undefined)}
-                    className={[
-                      "flex items-center gap-2 rounded-full px-3 py-2 text-sm font-medium",
-                      isActive
-                        ? "bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]"
-                        : "text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)]"
-                    ].join(" ")}
+                    to={withAdminId(teamPath, scopedAdminId)}
+                    className={navLinkClass(location.pathname === teamPath)}
                   >
                     <span className="material-symbols-rounded text-base" aria-hidden="true">
                       group
@@ -95,40 +98,30 @@ export function SidebarNav({
 
       {isAdminOrSuperAdmin && (
         <section aria-label="Manage">
-          <h2 className="mb-2 px-3 text-xs font-medium uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-            MANAGE
+          <h2 className="mb-2 px-3 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+            Manage
           </h2>
-          <Link
-            to={manageTarget}
-            className={[
-              "flex items-center gap-2 rounded-full px-3 py-2 text-sm font-medium",
-              isManageActive
-                ? "bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]"
-                : "text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)]"
-            ].join(" ")}
-          >
+          <Link to={manageTarget} className={navLinkClass(isManageActive)}>
             <span className="material-symbols-rounded text-base" aria-hidden="true">
               groups
             </span>
             Teams &amp; Users
+          </Link>
+          <Link to={trashTarget} className={`mt-1 ${navLinkClass(isTrashActive)}`}>
+            <span className="material-symbols-rounded text-base" aria-hidden="true">
+              delete
+            </span>
+            Trash
           </Link>
         </section>
       )}
 
       {isSuperAdmin && (
         <section aria-label="System">
-          <h2 className="mb-2 px-3 text-xs font-medium uppercase tracking-wider text-[var(--md-sys-color-on-surface-variant)]">
-            SYSTEM
+          <h2 className="mb-2 px-3 text-xs font-medium text-[var(--md-sys-color-on-surface-variant)]">
+            System
           </h2>
-          <Link
-            to="/super-admin"
-            className={[
-              "flex items-center gap-2 rounded-full px-3 py-2 text-sm font-medium",
-              isAdminsActive
-                ? "bg-[var(--md-sys-color-primary-container)] text-[var(--md-sys-color-on-primary-container)]"
-                : "text-[var(--md-sys-color-on-surface)] hover:bg-[var(--md-sys-color-surface-container-high)]"
-            ].join(" ")}
-          >
+          <Link to="/super-admin" className={navLinkClass(isAdminsActive)}>
             <span className="material-symbols-rounded text-base" aria-hidden="true">
               admin_panel_settings
             </span>

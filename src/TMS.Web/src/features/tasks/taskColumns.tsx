@@ -1,5 +1,5 @@
 import type { ColumnDef } from "@tanstack/react-table";
-import { Badge } from "../../components/ui/badge";
+import { PriorityChip } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import type { TaskDto, TaskPriority, WorkStatus } from "../../types/api";
 import { StatusDropdown } from "./StatusDropdown";
@@ -81,7 +81,9 @@ export interface BuildTaskColumnsParams {
   canManageTasks: boolean;
   onOpenDetail: (task: TaskDto) => void;
   onEdit: (task: TaskDto) => void;
-  onStatusError: (message: string) => void;
+  onDelete?: (task: TaskDto) => void;
+  onStatusError: (message: string, taskId?: string) => void;
+  onStatusSuccess?: (taskId: string) => void;
 }
 
 export function buildTaskColumns({
@@ -90,7 +92,9 @@ export function buildTaskColumns({
   canManageTasks,
   onOpenDetail,
   onEdit,
-  onStatusError
+  onDelete,
+  onStatusError,
+  onStatusSuccess
 }: BuildTaskColumnsParams): ColumnDef<Record<string, never>, TaskDto, unknown>[] {
   const columns: ColumnDef<Record<string, never>, TaskDto, unknown>[] = [
     {
@@ -120,27 +124,28 @@ export function buildTaskColumns({
       id: "status",
       header: "Status",
       cell: ({ row }) => (
-        <div
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
-        >
-          <StatusDropdown
-            teamId={teamId}
-            task={row.original}
-            currentUserId={currentUserId}
-            onError={onStatusError}
-          />
-        </div>
+        // Keep propagation stop wrapper so StatusDropdown clicks do not trigger row click (Choice 4A)
+        <>
+          {/* unslop-anything-ignore clickable-div */}
+          <div
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            <StatusDropdown
+              teamId={teamId}
+              task={row.original}
+              currentUserId={currentUserId}
+              onError={(message) => onStatusError(message, row.original.id)}
+              onSuccess={(updated) => onStatusSuccess?.(updated.id)}
+            />
+          </div>
+        </>
       )
     },
     {
       id: "priority",
       header: "Priority",
-      cell: ({ row }) => (
-        <Badge variant={getPriorityVariant(row.original.priority)}>
-          {row.original.priority}
-        </Badge>
-      )
+      cell: ({ row }) => <PriorityChip priority={row.original.priority} />
     },
     {
       id: "assignee",
@@ -175,18 +180,38 @@ export function buildTaskColumns({
     columns.push({
       id: "actions",
       header: "Actions",
-      cell: ({ row }) => (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={(event) => {
-            event.stopPropagation();
-            onEdit(row.original);
-          }}
-        >
-          Edit
-        </Button>
-      )
+      cell: ({ row }) => {
+        const isDone = row.original.status === "Done";
+        return (
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={(event) => {
+                event.stopPropagation();
+                onEdit(row.original);
+              }}
+            >
+              Edit
+            </Button>
+            {onDelete && (
+              <span title={isDone ? "Completed tasks cannot be deleted." : undefined}>
+                <Button
+                  variant="outline-danger"
+                  size="sm"
+                  disabled={isDone}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onDelete(row.original);
+                  }}
+                >
+                  Delete
+                </Button>
+              </span>
+            )}
+          </div>
+        );
+      }
     });
   }
 
